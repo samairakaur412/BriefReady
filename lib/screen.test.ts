@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import sample from "../fixtures/sample.json";
 import { analyze } from "./analyzeClient";
 import type { AnalyzeResponse } from "./schema";
-import { checklistText, itemForQuestion, itemsInOrder, questionsText, segment } from "./screen";
+import { add, briefFrom, checklistFrom, checklistText, questionsFrom, remove, reword, settle } from "./edits";
+import { itemForQuestion, itemsInOrder, questionsText, segment } from "./screen";
 
 vi.mock("server-only", () => ({}));
 const { extractCandidates, modelsFromEnv, readCandidates } = await import("./gemini");
@@ -22,9 +23,39 @@ describe("the screen", () => {
   test("finds the item behind every question", () => {
     expect(data.questions.map((q) => itemForQuestion(q, items)?.id)).toEqual(["item-8", "item-9", "item-10", "item-11", "item-6", "item-7"]);
   });
-  test("copies questions and ticks", () => {
+  test("copies questions", () => {
     expect(questionsText(data.questions).split("\n")[0]).toBe("1. Please confirm: budget?");
-    expect(checklistText(["Menu page", "Contact form"], new Set([1]))).toBe("DELIVERABLES\n\n[ ] Menu page\n[x] Contact form");
+  });
+});
+
+describe("editing", () => {
+  test("changes nothing until the user does", () => {
+    expect(questionsFrom(items)).toEqual(data.questions);
+    expect(checklistFrom(items).map((row) => row.text)).toEqual(data.deliverables);
+    expect(briefFrom(items)).not.toContain("me)");
+  });
+  test("a filled-in gap leaves the questions and is marked as the user's", () => {
+    const next = settle(items, "item-8", " $900 ");
+    expect(next.find((i) => i.id === "item-8")).toMatchObject({ claim: "Budget: $900", status: "confirmed", byUser: "decision" });
+    expect(questionsFrom(next)).toHaveLength(data.questions.length - 1);
+    expect(briefFrom(next)).toContain("- Budget: $900 (added by me)");
+    expect(briefFrom(next)).not.toContain("Budget: TBC");
+  });
+  test("new wording keeps the label and the client's quote", () => {
+    const next = reword(items, "item-2", "Menu page with prices");
+    expect(next.find((i) => i.id === "item-2")).toMatchObject({ status: "confirmed", quote: "menu page", byUser: "wording" });
+    expect(briefFrom(next)).toContain("- Menu page with prices (my wording)");
+    // Rewording something unclear does not make it confirmed.
+    expect(reword(items, "item-6", "Dark theme").find((i) => i.id === "item-6")?.status).toBe("unclear");
+  });
+  test("ticks stay with their item when others are added or removed", () => {
+    const next = add(remove(items, "item-1"), "x", "Logo", "deliverable");
+    expect(checklistText(checklistFrom(next), new Set(["item-3"]))).toBe("DELIVERABLES\n\n[ ] Menu page\n[x] Contact form\n[ ] Logo (added by me)");
+  });
+  test("empty text changes nothing", () => {
+    expect(settle(items, "item-8", " ")).toBe(items);
+    expect(reword(items, "item-1", "")).toBe(items);
+    expect(add(items, "x", " ", "deliverable")).toBe(items);
   });
 });
 

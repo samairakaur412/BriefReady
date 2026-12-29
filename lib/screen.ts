@@ -33,6 +33,3 @@ export function itemForQuestion(question: Question, items: Item[]): Item | undef
 }
 
 export const questionsText = (questions: Question[]) => questions.map((q, i) => `${i + 1}. ${q.text}`).join("\n");
-
-export const checklistText = (deliverables: string[], done: ReadonlySet<number>) =>
-  ["DELIVERABLES", "", ...(deliverables.length ? deliverables.map((text, i) => `[${done.has(i) ? "x" : " "}] ${text}`) : ["Nothing confirmed yet"])].join("\n");

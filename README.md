@@ -17,6 +17,7 @@ Built by Team WE BYTE.
    - **Missing:** an important decision the client never mentioned
    - **Blocked:** the AI suggested it without support from the message
 5. The user gets questions for the client, a brief and a checklist.
+6. The user can edit the result: reword, fill in, add or remove items. Their words are always marked as theirs, and the brief, questions and checklist update.
 
 The AI only suggests. Plain, tested code decides the label.
 
@@ -83,7 +84,7 @@ Run the tests with `npm test`.
 | --- | --- |
 | Samaira Kaur | Project setup, API, fact-checking rules, tests, deployment |
 | Ishita Garg | Website screens and Gemini integration |
-| Akshitaa Saikia | Questions, brief and checklist *(in progress)* |
+| Akshitaa Saikia | Questions, brief and checklist |
 
 ## AI and tools disclosure
 

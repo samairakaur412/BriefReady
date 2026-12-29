@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import sample from "@/fixtures/sample.json";
 import { analyze } from "@/lib/analyzeClient";
-import type { AnalyzeResponse } from "@/lib/schema";
-import { checklistText, itemsInOrder } from "@/lib/screen";
+import { add, briefFrom, checklistFrom, checklistText, isYours, questionsFrom, remove, reword, settle, type EditableItem } from "@/lib/edits";
+import type { AnalyzeResponse, Item } from "@/lib/schema";
+import { itemsInOrder } from "@/lib/screen";
 import { Pen } from "./art";
 import { BlockedGuesses } from "./BlockedGuesses";
 import { BriefCard, LABELS } from "./BriefCard";
@@ -14,9 +15,10 @@ import { createDeskMotion, type DeskMotion } from "./desk-motion";
 import { Letter } from "./Letter";
 import { MAX_LENGTH, PasteSheet } from "./PasteSheet";
 import { Questions } from "./Questions";
+import { WordingForm } from "./WordingForm";
 
 const SAMPLE = sample as AnalyzeResponse;
-const NONE: ReadonlySet<number> = new Set();
+const NONE: ReadonlySet<string> = new Set();
 
 type Result = { data: AnalyzeResponse; isSample: boolean };
 
@@ -25,6 +27,12 @@ export function BriefReady() {
   const [error, setError] = useState<{ text: string; retry: boolean } | null>(null);
   const [loading, setLoading] = useState<"no" | "yes" | "slow">("no");
   const [result, setResult] = useState<Result | null>(null);
+  const [items, setItems] = useState<EditableItem[]>([]);
+  /** The brief before the last removal, so it can be undone. */
+  const [removed, setRemoved] = useState<{ claim: string; before: EditableItem[] } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [edited, setEdited] = useState(false);
+  const [confirmingNew, setConfirmingNew] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [done, setDone] = useState(NONE);
   const [blockedText, setBlockedText] = useState<string | null>(null);
@@ -33,11 +41,24 @@ export function BriefReady() {
   const motion = useRef<DeskMotion | null>(null);
   const request = useRef<AbortController | null>(null);
   const briefTitle = useRef<HTMLHeadingElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
 
   const view = result ? "result" : loading === "no" ? "paste" : "loading";
-  const items = useMemo(() => (result ? itemsInOrder(result.data) : []), [result]);
+  const questions = useMemo(() => questionsFrom(items), [items]);
+  const rows = useMemo(() => checklistFrom(items), [items]);
+  const count = (status: Item["status"]) => items.filter((item) => item.status === status && !isYours(item)).length;
+  const yours = items.filter(isYours).length;
 
   useEffect(() => () => request.current?.abort(), []);
+
+  // Nothing is stored, so a refresh would lose the user's changes. The browser asks first.
+  useEffect(() => {
+    if (!edited) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [edited]);
 
   useLayoutEffect(() => {
     if (!root.current) return;
@@ -77,6 +98,11 @@ export function BriefReady() {
 
   function show(data: AnalyzeResponse, isSample: boolean) {
     setResult({ data, isSample });
+    setItems(itemsInOrder(data));
+    setRemoved(null);
+    setAdding(false);
+    setEdited(false);
+    setConfirmingNew(false);
     setSelected(null);
     setDone(NONE);
     setBlockedText(null);
@@ -106,7 +132,10 @@ export function BriefReady() {
   }
 
   function startOver() {
+    if (edited && !confirmingNew) return setConfirmingNew(true);
     setResult(null);
+    setEdited(false);
+    setConfirmingNew(false);
     setText("");
   }
 
@@ -121,10 +150,34 @@ export function BriefReady() {
     requestAnimationFrame(() => root.current?.querySelector(`[data-item="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }));
   }
 
-  function toggle(index: number) {
+  function change(next: EditableItem[]) {
+    if (next === items) return;
+    setItems(next);
+    setRemoved(null);
+    setEdited(true);
+  }
+
+  function addNew(text: string, category: Item["category"]) {
+    change(add(items, `yours-${crypto.randomUUID()}`, text, category));
+  }
+
+  function removeItem(item: EditableItem) {
+    change(remove(items, item.id));
+    setRemoved({ claim: item.claim, before: items });
+    setSelected(null);
+    requestAnimationFrame(() => undoButton.current?.focus());
+  }
+
+  function closeAdding() {
+    setAdding(false);
+    requestAnimationFrame(() => addButton.current?.focus());
+  }
+
+  function toggle(id: string) {
     const next = new Set(done);
-    if (!next.delete(index)) next.add(index);
+    if (!next.delete(id)) next.add(id);
     setDone(next);
+    setEdited(true);
   }
 
   return (
@@ -137,7 +190,7 @@ export function BriefReady() {
         {result && (
           <>
             <button type="button" className="button" onClick={() => void motion.current?.replay()}>Replay</button>
-            <button type="button" className="button" onClick={startOver}>New request</button>
+            <button type="button" className="button" onClick={startOver} onBlur={() => setConfirmingNew(false)}>{confirmingNew ? "Discard your changes?" : "New request"}</button>
           </>
         )}
       </header>
@@ -165,8 +218,8 @@ export function BriefReady() {
             <h2 id="brief-title" ref={briefTitle} tabIndex={-1}>Brief</h2>
             {result && (
               <>
-                <CopyButton text={() => result.data.brief} onBlocked={setBlockedText}>Copy brief</CopyButton>
-                <CopyButton text={() => checklistText(result.data.deliverables, done)} onBlocked={setBlockedText}>Copy checklist</CopyButton>
+                <CopyButton text={() => briefFrom(items)} onBlocked={setBlockedText}>Copy brief</CopyButton>
+                <CopyButton text={() => checklistText(rows, done)} onBlocked={setBlockedText}>Copy checklist</CopyButton>
               </>
             )}
           </div>
@@ -187,13 +240,33 @@ export function BriefReady() {
                 </div>
               )}
               <p className="progress" role="status">
-                {result.data.confirmed.length} confirmed, {result.data.unclear.length} unclear, {result.data.missing.length} missing
+                {count("confirmed")} confirmed, {count("unclear")} unclear, {count("missing")} missing{yours > 0 && `, ${yours} added by you`}
               </p>
               <ul className="cards">
                 {items.map((item) => (
-                  <BriefCard key={item.id} item={item} selected={selected === item.id} onPick={() => pick(item.id)} onShow={() => void motion.current?.pointTo(item.id, true)} />
+                  <BriefCard
+                    key={item.id}
+                    item={item}
+                    selected={selected === item.id}
+                    onPick={() => pick(item.id)}
+                    onShow={() => void motion.current?.pointTo(item.id, true)}
+                    onReword={(text) => change(reword(items, item.id, text))}
+                    onSettle={(answer) => change(settle(items, item.id, answer))}
+                    onRemove={() => removeItem(item)}
+                  />
                 ))}
               </ul>
+              {removed && (
+                <p className="note removed" role="status">
+                  Removed “{removed.claim}”.{" "}
+                  <button type="button" ref={undoButton} className="link" onClick={() => { setItems(removed.before); setRemoved(null); briefTitle.current?.focus(); }}>Undo</button>
+                </p>
+              )}
+              {adding ? (
+                <WordingForm start="" label="Something you know, in your words" action="Add to brief" onSave={(text) => { addNew(text, "constraint"); closeAdding(); }} onCancel={closeAdding} />
+              ) : (
+                <button type="button" ref={addButton} className="link add" onClick={() => { setAdding(true); setSelected(null); }}>Add an item</button>
+              )}
               <BlockedGuesses items={result.data.blocked} />
             </>
           )}
@@ -203,8 +276,8 @@ export function BriefReady() {
           <h2 id="questions-title">Questions</h2>
           {result ? (
             <>
-              <Questions questions={result.data.questions} items={items} onPick={pickFromQuestion} onCopied={() => motion.current?.gatherQuestions()} onBlocked={setBlockedText} />
-              <Checklist deliverables={result.data.deliverables} done={done} onToggle={toggle} />
+              <Questions questions={questions} items={items} onPick={pickFromQuestion} onCopied={() => motion.current?.gatherQuestions()} onBlocked={setBlockedText} />
+              <Checklist rows={rows} done={done} onToggle={toggle} onAdd={(text) => addNew(text, "deliverable")} />
             </>
           ) : (
             <>
