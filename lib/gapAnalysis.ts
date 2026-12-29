@@ -10,6 +10,7 @@ const VAGUE: { term: string; category: Item["category"]; ask: string }[] = [
   { term: "urgent", category: "date", ask: "No exact date given." },
   { term: "quickly", category: "date", ask: "No exact date given." },
   { term: "soon", category: "date", ask: "No exact date given." },
+    { term: "fast", category: "date", ask: "No exact date given." },
   { term: "modern", category: "style", ask: "Modern can mean many styles." },
   { term: "simple", category: "style", ask: "Simple is not defined." },
   { term: "clean", category: "style", ask: "Clean is not defined." },
@@ -45,7 +46,7 @@ const DECISIONS: { claim: string; settledBy: RegExp; onlyIf?: RegExp }[] = [
   {
     claim: "Launch date",
     settledBy:
-      /\b(deadline|due|asap|as soon as possible|soon|quickly|urgent(ly)?|today|tomorrow|(mon|tues|wednes|thurs|fri|satur|sun)day|within \w+ (day|week|month)s?|in \w+ (day|week|month)s?|(next|this) (week|month|year))\b|\b\d{1,2}(st|nd|rd|th)?\s+(of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d/i,
+      /\b(deadline|due|asap|as soon as possible|soon|quickly|fast|urgent(ly)?|today|tomorrow|(mon|tues|wednes|thurs|fri|satur|sun)day|within \w+ (day|week|month)s?|in \w+ (day|week|month)s?|(next|this) (week|month|year))\b|\b\d{1,2}(st|nd|rd|th)?\s+(of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d/i,
   },
   {
     claim: "Budget",
