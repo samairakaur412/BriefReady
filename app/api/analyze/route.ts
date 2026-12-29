@@ -6,7 +6,9 @@ import {
 } from "@/lib/schema";
 import { extractCandidates } from "@/lib/gemini";
 import { analyzeGaps } from "@/lib/gapAnalysis";
-import { buildBrief, buildChecklist, buildQuestions } from "@/lib/tempOutput";
+import { buildQuestions } from "@/lib/questionnaire";
+import { buildBrief } from "@/lib/briefGenerator";
+import { buildChecklist } from "@/lib/checklist";
 
 export const maxDuration = 60; // seconds Vercel lets this run
 
