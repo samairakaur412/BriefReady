@@ -19,6 +19,8 @@ const item = z.object({
   from: z.number().optional(),
 });
 
+const answered = z.object({ question: z.string(), before: item, itemId: z.string() });
+
 const result = z
   .object({
     letters: z.array(z.string()).min(1),
@@ -28,6 +30,7 @@ const result = z
     done: z.array(z.string()),
     hidden: z.array(z.string()),
     edited: z.boolean(),
+    answered: z.array(answered).default([]),
   })
   // A quote that no longer matches the text would be shown as the client's words. Never restore that.
   .refine(({ letters, items }) =>

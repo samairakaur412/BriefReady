@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import sample from "@/fixtures/sample.json";
 import { analyze } from "@/lib/analyzeClient";
-import { add, answer, applyReply, briefFrom, checklistFrom, checklistText, detailsFrom, isSettled, relabel, remove, replyText, reword, type EditableItem, type Row } from "@/lib/edits";
+import { add, answer, answersToShow, applyReply, askAgain, briefFrom, checklistFrom, checklistText, detailsFrom, isSettled, relabel, remove, replyText, reword, type EditableItem, type Row } from "@/lib/edits";
 import { checkSampleReply, SAMPLE_REPLY } from "@/lib/sampleReply";
 import type { AnalyzeResponse, Item } from "@/lib/schema";
 import { itemsInOrder, questionsToShow } from "@/lib/screen";
@@ -71,6 +71,8 @@ function Desk({ saved }: { saved: SavedWork | null }) {
   const items: EditableItem[] = useMemo(() => result?.items ?? [], [result]);
   const questions = useMemo(() => questionsToShow(items), [items]);
   const rows = checklistFrom(items, result?.hidden);
+
+  const questionFor = (id: string) => questions.find(({ itemId }) => itemId === id)?.text;
 
   // ---------- Saving ----------
 
@@ -142,7 +144,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
   // ---------- Checking a message ----------
 
   function show(data: AnalyzeResponse, isSample: boolean) {
-    setResult({ letters: [data.originalRequest], isSample, items: itemsInOrder(data), blocked: data.blocked, done: [], hidden: [], edited: false });
+    setResult({ letters: [data.originalRequest], isSample, items: itemsInOrder(data), blocked: data.blocked, done: [], hidden: [], edited: false, answered: [] });
     setRun((n) => n + 1);
     clearNotices();
     setReplyDraft(null);
@@ -195,13 +197,13 @@ function Desk({ saved }: { saved: SavedWork | null }) {
     const before = latest.current;
     if (!before) return;
     const from = before.letters.length;
-    const outcome = applyReply(before.items, data, from);
+    const outcome = applyReply(before.items, data, from, questionFor);
     const blocked = data.blocked.map((item) => ({ ...item, id: `reply-${from}-${item.id}` }));
-    setResult({ ...before, letters: [...before.letters, words], items: outcome.items, blocked: [...before.blocked, ...blocked], edited: true });
+    setResult({ ...before, letters: [...before.letters, words], items: outcome.items, answered: [...before.answered, ...outcome.answered], blocked: [...before.blocked, ...blocked], edited: true });
     clearNotices();
     setReplyDraft(null);
     setArrived(outcome.changed);
-    setUndo({ text: replyText(outcome.changed.length, outcome.answered), action: "Undo reply", back: () => { setResult(before); setReplyDraft({ ...EMPTY_REPLY, text: words }); } });
+    setUndo({ text: replyText(outcome.changed.length, outcome.answered.length), action: "Undo reply", back: () => { setResult(before); setReplyDraft({ ...EMPTY_REPLY, text: words }); } });
   }
 
   async function sendReply() {
@@ -235,6 +237,26 @@ function Desk({ saved }: { saved: SavedWork | null }) {
   }
   const change = (next: EditableItem[]) => { if (next !== items) update({ items: next }); };
   const addNew = (words: string, category: Item["category"]) => change(add(items, `yours-${crypto.randomUUID()}`, words, category));
+
+  /** Also changes an answer already given: it starts again from the item as it was when asked. */
+  function answerItem(id: string, words: string) {
+    if (!result || !words.trim()) return;
+    const old = result.answered.find(({ before }) => before.id === id);
+    const before = old?.before ?? items.find((item) => item.id === id);
+    const question = old?.question ?? questionFor(id);
+    if (!before) return;
+    const [settled] = answer([before], id, words);
+    const others = result.answered.filter((one) => one !== old);
+    update({
+      items: items.map((item) => (item.id === id ? settled : item)),
+      answered: old ? result.answered : question ? [...others, { question, before, itemId: id }] : others,
+    });
+  }
+
+  function askItAgain(id: string) {
+    const old = result?.answered.find(({ before }) => before.id === id);
+    if (result && old) update({ items: askAgain(items, old), answered: result.answered.filter((one) => one !== old) });
+  }
 
   function removeItem(item: EditableItem) {
     change(remove(items, item.id));
@@ -282,7 +304,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
       <header className="top">
         <h1>BriefReady</h1>
         <p className="top__notice">
-          {!result ? "See what your client said, what’s vague, and what nobody has decided." : result.isSample ? "Sample results. No AI was used." : "AI draft, please review."}
+          {!result ? "See what your client said, what’s vague, and what nobody has decided." : result.isSample ? "Sample results. No AI was used." : ""}
         </p>
         {result && (
           <>
@@ -349,7 +371,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                     onPick={() => pick(item.id)}
                     onShow={() => void motion.current?.pointTo(item.id, true)}
                     onReword={(words) => change(reword(items, item.id, words))}
-                    onAnswer={(words) => change(answer(items, item.id, words))}
+                    onAnswer={(words) => answerItem(item.id, words)}
                     onRelabel={(status) => change(relabel(items, item.id, status))}
                     onRemove={() => removeItem(item)}
                   />
@@ -373,7 +395,9 @@ function Desk({ saved }: { saved: SavedWork | null }) {
               <Questions
                 questions={questions}
                 onPick={pickFromQuestion}
-                onAnswer={(id, words) => change(answer(items, id, words))}
+                answers={answersToShow(result.answered, items)}
+                onAnswer={answerItem}
+                onAskAgain={askItAgain}
                 onCopied={() => motion.current?.gatherQuestions()}
                 onBlocked={setBlockedText}
               />

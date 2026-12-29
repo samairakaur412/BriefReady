@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import sample from "../fixtures/sample.json";
 import { analyze } from "./analyzeClient";
 import type { AnalyzeResponse } from "./schema";
-import { add, answer, applyReply, briefFrom, checklistFrom, checklistText, detailsFrom, questionsFrom, relabel, remove, reword } from "./edits";
+import { add, answer, answersToShow, applyReply, askAgain, briefFrom, checklistFrom, checklistText, detailsFrom, questionsFrom, relabel, remove, reword } from "./edits";
 import { checkSampleReply, SAMPLE_REPLY } from "./sampleReply";
 import { itemsInOrder, questionsText, questionsToShow, segment } from "./screen";
 import { loadWork, saveWork, type SavedWork } from "./storage";
@@ -62,10 +62,11 @@ describe("editing", () => {
 });
 
 describe("the client's reply", () => {
-  const { items: next, changed, answered } = applyReply(items, checkSampleReply(), 1);
+  const asked = (id: string) => questionsToShow(items).find((q) => q.itemId === id)?.text;
+  const { items: next, changed, answered } = applyReply(items, checkSampleReply(), 1, asked);
   test("clears the gaps it answers and keeps the one it doesn't", () => {
     expect(next.filter((i) => i.status === "missing").map((i) => i.claim)).toEqual(["Who supplies the content"]);
-    expect(answered).toBe(4); // pages, budget, approval and "ASAP"
+    expect(answered).toHaveLength(4); // pages, budget, approval and "ASAP"
     expect(next.some((i) => i.quote === "modern")).toBe(true);
   });
   test("its items quote the reply exactly", () => {
@@ -76,7 +77,7 @@ describe("the client's reply", () => {
   });
   test("never overwrites what the user decided", () => {
     const mine = answer(items, "item-8", "$500");
-    expect(applyReply(mine, checkSampleReply(), 1).items.some((i) => i.claim === "Budget: $500")).toBe(true);
+    expect(applyReply(mine, checkSampleReply(), 1, asked).items.some((i) => i.claim === "Budget: $500")).toBe(true);
   });
   test("fills in the details", () => {
     expect(detailsFrom(items).every(({ value }) => value === null)).toBe(true);
@@ -85,6 +86,16 @@ describe("the client's reply", () => {
     });
     expect(detailsFrom(answer(items, "item-8", "$500"))[2]).toEqual({ title: "Budget", value: "$500" });
   });
+  test("answered questions show who answered, and can be asked again", () => {
+    const budget = answersToShow(answered, next).find((a) => a.question === "What is your budget for this?");
+    expect(budget).toMatchObject({ answer: "budget is $900", byClient: true });
+    const before = items.find((i) => i.id === "item-8")!;
+    const mine = { question: "What is your budget for this?", before, itemId: before.id };
+    const settled = answer(items, before.id, "$500");
+    expect(answersToShow([mine], settled)).toEqual([{ id: "item-8", question: mine.question, answer: "$500", byClient: false }]);
+    expect(askAgain(settled, mine)).toEqual(items);
+    expect(answersToShow([mine], remove(settled, before.id))).toEqual([]);
+  });
   test("a label the user changed is marked when copied", () => {
     expect(briefFrom(relabel(items, "item-6", "confirmed"))).toContain("(confirmed by me)");
   });
@@ -92,7 +103,7 @@ describe("the client's reply", () => {
 
 describe("saving", () => {
   const memory = () => { const m = new Map<string, string>(); return { m, store: () => ({ getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }) }; };
-  const work: SavedWork = { draft: "x", replyDraft: null, result: { letters: [data.originalRequest], isSample: true, items, blocked: data.blocked, done: ["item-1"], hidden: [], edited: true } };
+  const work: SavedWork = { draft: "x", replyDraft: null, result: { letters: [data.originalRequest], isSample: true, items, blocked: data.blocked, done: ["item-1"], hidden: [], edited: true, answered: [] } };
   test("gives back exactly what was saved, and clears when empty", () => {
     const { m, store } = memory();
     expect(saveWork(work, store)).toBe(true);

@@ -64,7 +64,7 @@ function settles(decision: string, words: string): boolean {
 }
 
 /** Adds what the client said in a reply, and drops the gaps and vague points it clears up. */
-export function applyReply(items: EditableItem[], reply: AnalyzeResponse, from: number) {
+export function applyReply(items: EditableItem[], reply: AnalyzeResponse, from: number, asked: (id: string) => string | undefined) {
   const known = new Set(items.filter((item) => item.status !== "missing").map((item) => item.claim.toLowerCase()));
   const fresh: EditableItem[] = [...reply.confirmed, ...reply.unclear]
     .filter((item) => !known.has(item.claim.toLowerCase()))
@@ -78,7 +78,11 @@ export function applyReply(items: EditableItem[], reply: AnalyzeResponse, from: 
   };
   const kept = items.filter((item) => !cleared(item));
   const gaps = only(kept, "missing");
-  const answered = items.length - kept.length;
+  const answered: Answered[] = items.filter((item) => !kept.includes(item)).flatMap((before) => {
+    const by = fresh.find((item) => (before.status === "missing" ? settles(before.claim, item.quote ?? "") : item.status === "confirmed" && item.category === before.category));
+    const question = asked(before.id);
+    return by && question ? [{ question, before, itemId: by.id }] : [];
+  });
   return { items: [...kept.filter((item) => !gaps.includes(item)), ...fresh, ...gaps], changed: fresh.map(({ id }) => id), answered };
 }
 
@@ -86,6 +90,27 @@ export function replyText(found: number, answered: number): string {
   if (found === 0) return "Reply added, but it settled nothing new. You can answer the questions yourself.";
   return `Reply added: ${answered} ${answered === 1 ? "question" : "questions"} answered, ${found} ${found === 1 ? "point" : "points"} from the client.`;
 }
+
+// ---------- Answered questions ----------
+
+/** A question that has been answered: the item as it was when asked, and the item that answers it now. */
+export type Answered = { question: string; before: EditableItem; itemId: string };
+export type ShownAnswer = { id: string; question: string; answer: string; byClient: boolean };
+
+/** Read from the items, so an answer edited on its card is right here too. Gone with its item if that is removed. */
+export function answersToShow(answered: readonly Answered[], items: EditableItem[]): ShownAnswer[] {
+  return answered.flatMap(({ question, before, itemId }) => {
+    const item = items.find(({ id }) => id === itemId);
+    if (!item) return [];
+    const byClient = !isYours(item);
+    const answer = byClient ? (item.quote ?? item.claim) : item.decision ? item.claim.replace(`${item.decision}: `, "") : item.claim;
+    return [{ id: before.id, question, answer, byClient }];
+  });
+}
+
+/** Puts the question back. The client's own words stay in the brief, the user's answer goes. */
+export const askAgain = (items: EditableItem[], { before, itemId }: Answered): EditableItem[] =>
+  before.id === itemId ? replace(items, itemId, () => before) : [...items, before];
 
 // ---------- What comes out ----------
 

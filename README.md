@@ -17,7 +17,7 @@ Built by Team WE BYTE.
    - **Missing:** an important decision the client never mentioned
    - **Blocked:** the AI suggested it without support from the message
 5. The user gets questions for the client, a brief and a checklist.
-6. The user can edit the result: answer questions, add the client's reply, reword, relabel, add or remove items. Their words are always marked as theirs, and the brief, questions and checklist update.
+6. The user can edit the result: answer questions, add the client's reply, see and change earlier answers, reword, relabel, add or remove items. Their words are always marked as theirs, and the brief, questions and checklist update.
 
 The AI only suggests. Plain, tested code decides the label.
 
