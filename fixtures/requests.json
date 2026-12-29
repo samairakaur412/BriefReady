@@ -1,0 +1,12 @@
+[
+  { "message": "Build a modern website quickly.", "vague": ["modern", "quickly"], "missing": ["Budget", "Who supplies the content", "Full list of pages", "Who approves the finished work"] },
+  { "message": "I need a 5 page website for my gym by 15 January. Budget is 20,000 rupees. I will send the photos and text. My partner approves the final design.", "vague": [], "missing": [] },
+  { "message": "Can you make a simple logo for my cafe? Need it soon.", "vague": ["simple", "soon"], "missing": ["Budget", "Who supplies the content", "Who approves the finished work"] },
+  { "message": "We want an online store for handmade candles. No login needed. Budget is 30k.", "vague": [], "missing": ["Launch date", "Who supplies the content", "Who approves the finished work"] },
+  { "message": "Please design a poster for our college fest on 12 February. Make it attractive.", "vague": ["attractive"], "missing": ["Budget", "Who supplies the content", "Who approves the finished work"] },
+  { "message": "Need a landing page for my tuition classes. Something clean and professional. We'll provide the content.", "vague": ["clean", "professional"], "missing": ["Launch date", "Budget", "Full list of pages", "Who approves the finished work"] },
+  { "message": "Hi, our NGO needs a site with a donation form, a gallery, etc. We have a low budget.", "vague": ["etc", "low budget"], "missing": ["Launch date", "Who supplies the content", "Full list of pages", "Who approves the finished work"] },
+  { "message": "Make an app for booking badminton courts. It must work on Android. Finish within 3 weeks.", "vague": [], "missing": ["Budget", "Who supplies the content", "Who approves the finished work"] },
+  { "message": "Urgent! Fix the menu on my restaurant website. Maybe add a reservations page too.", "vague": ["Urgent"], "missing": ["Budget", "Who supplies the content", "Full list of pages", "Who approves the finished work"] },
+  { "message": "I want a user-friendly portfolio site with a few pages. No blog. My manager will sign off.", "vague": ["user-friendly", "a few"], "missing": ["Launch date", "Budget", "Who supplies the content", "Full list of pages"] }
+]
