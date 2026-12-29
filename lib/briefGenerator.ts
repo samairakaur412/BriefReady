@@ -34,7 +34,7 @@ export function buildBrief(confirmed: Item[], unclear: Item[], missing: Item[]):
     "",
     "To be confirmed",
     // Combine `unclear` and `missing` into a single "To be confirmed" list so every
-    // unresolved item is tracked in one place without duplicating section headers.
-    ...[...unclear, ...missing].map((i) => `- ${i.claim}: To be confirmed`),
+    // unresolved item is tracked in one place with `TBC` matching the frontend UI.
+    ...[...unclear, ...missing].map((i) => `- ${i.claim}: TBC`),
   ].join("\n");
 }
