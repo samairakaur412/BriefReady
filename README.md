@@ -1,36 +1,87 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# BriefReady
 
-## Getting Started
+**No quote, no claim.** BriefReady turns one messy client message into a project brief that shows what the client confirmed, what is unclear, and what nobody has decided yet.
 
-First, run the development server:
+**Live site:** https://briefready-black-six.vercel.app
+
+Built by Team WE BYTE.
+
+## How it works
+
+1. The user pastes a client message.
+2. Gemini suggests possible requirements, each with a quote. *(in progress)*
+3. Our own code checks every suggestion against the client's exact words.
+4. Each point is labelled:
+   - **Confirmed:** the client clearly said it
+   - **Unclear:** the client said it, but the wording is vague or uncertain
+   - **Missing:** an important decision the client never mentioned
+   - **Blocked:** the AI suggested it without support from the message
+5. The user gets questions for the client, a brief and a checklist.
+
+The AI only suggests. Plain, tested code decides the label.
+
+## Tech stack
+
+| Part | Tool |
+| --- | --- |
+| Website and API | Next.js, React, TypeScript |
+| Styling | Tailwind CSS |
+| AI | Google Gemini API |
+| Data checks | Zod |
+| Tests | Vitest |
+| Hosting | Vercel |
+
+## Run it on your computer
+
+You need Node.js 22 or higher.
+
+```bash
+git clone https://github.com/samairakaur412/BriefReady.git briefready
+cd briefready
+npm install
+```
+
+Create a file named `.env.local` with your own Gemini key:
+
+```
+GEMINI_API_KEY=your_key_here
+```
+
+Then run:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Run the tests with `npm test`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Safety and privacy
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- The API key is stored on the server and never sent to the browser.
+- Messages are limited to 5,000 characters.
+- Each visitor can make 10 requests per minute.
+- We have no database, and our code does not log client messages.
 
-## Learn More
+## Testing
 
-To learn more about Next.js, take a look at the following resources:
+- Automated tests cover quotes, numbers, dates, "no" and "maybe".
+- 14 client messages have hand-checked labels. Our goal is 30.
+- The rate limit was tested on the live site: 10 requests passed and the next 3 were blocked.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Known limitations
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- Comparisons such as "like H&M" are not flagged as unclear.
+- Vague words are found from a fixed English list, so other wording can be missed.
+- In "No login, no payments and a gallery", the gallery is marked Unclear.
 
-## Deploy on Vercel
+## Team
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Member | Work |
+| --- | --- |
+| Samaira Kaur | Project setup, API, fact-checking rules, tests, deployment |
+| Ishita Garg | Website screens and Gemini integration *(in progress)* |
+| Akshitaa Saikia | Questions, brief and checklist *(in progress)* |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## AI and tools disclosure
+
+Claude (Anthropic) helped plan the project and wrote starter code for the API, the checking rules and the tests, and helped draft this README. The team reviewed and tested the code. The project was started with `create-next-app`.
