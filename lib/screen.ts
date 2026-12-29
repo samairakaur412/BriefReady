@@ -1,3 +1,5 @@
+import { questionsFrom, type EditableItem } from "./edits";
+import { buildQuestions } from "./questionnaire";
 import type { AnalyzeResponse, Item, Question } from "./schema";
 
 export type Segment = {
@@ -24,12 +26,36 @@ export function itemsInOrder({ confirmed, unclear, missing }: AnalyzeResponse): 
   return [...said, ...missing];
 }
 
-/** The item a question is about, so choosing the question can point at it. */
-export function itemForQuestion(question: Question, items: Item[]): Item | undefined {
-  const text = question.text.toLowerCase();
-  return items.find((item) =>
-    item.status === "missing" ? text.includes(`${item.claim.toLowerCase()}?`) : !!item.quote && text.includes(`"${item.quote.toLowerCase()}"`),
-  );
+// ---------- Questions ----------
+
+/** How a person would ask, and what the answer decides. */
+const MISSING: Record<string, [ask: string, why: string]> = {
+  "Launch date": ["What date does this need to be ready?", "When to start, and whether the date is realistic."],
+  Budget: ["What is your budget for this?", "Which options fit, before you plan them."],
+  "Who supplies the content": ["Who will provide the text and pictures, and when?", "Whether you wait for text and pictures, or charge to make them."],
+  "Full list of pages": ["How many pages do you need in total, and what are they?", "How much there is to make, which sets the price and the time."],
+  "Who approves the finished work": ["Who gives the final approval on the finished work?", "When the job counts as finished, and who can say so."],
+};
+const UNCLEAR: Partial<Record<Item["category"], (quote: string) => [ask: string, why: string]>> = {
+  date: (quote) => [`You wrote “${quote}”. What exact date do you need it by?`, "When to start, and whether the date is realistic."],
+  style: (quote) => [`You wrote “${quote}”. Can you send two or three examples you like?`, "Which design direction to take first."],
+  budget: (quote) => [`You wrote “${quote}”. What amount do you have in mind?`, "Which options fit, before you plan them."],
+};
+
+export type AskedQuestion = Question & { itemId?: string };
+
+/**
+ * buildQuestions decides what to ask and in which order. Its general sentences are put in more
+ * natural words here. Any other sentence it writes is shown exactly as it is.
+ */
+export function questionsToShow(items: EditableItem[]): AskedQuestion[] {
+  return questionsFrom(items).map((question) => {
+    const item = items.find((one) => buildQuestions(one.status === "unclear" ? [one] : [], one.status === "missing" ? [one] : [])[0]?.text === question.text);
+    if (!item) return question;
+    const general = question.text.startsWith("Please confirm:") || question.text.endsWith("Can you be more specific?");
+    const natural = item.status === "missing" ? MISSING[item.claim] : UNCLEAR[item.category]?.(item.quote ?? "");
+    return general && natural ? { ...question, text: natural[0], reason: natural[1], itemId: item.id } : { ...question, itemId: item.id };
+  });
 }
 
 export const questionsText = (questions: Question[]) => questions.map((q, i) => `${i + 1}. ${q.text}`).join("\n");

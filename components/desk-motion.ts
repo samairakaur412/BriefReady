@@ -11,6 +11,8 @@ export interface DeskMotion {
   rest(): void;
   /** The pen marks the message and its words fly to the brief. */
   replay(): Promise<void>;
+  /** Marks a reply and flies its words to the items that changed. */
+  playReply(ids: readonly string[]): Promise<void>;
   /** `jump` scrolls the page to the words even if the brief item leaves the screen. */
   pointTo(id: string, jump?: boolean): Promise<void>;
   gatherQuestions(): void;
@@ -198,6 +200,30 @@ export function createDeskMotion(root: HTMLElement): DeskMotion {
     return { flights };
   }
 
+  async function playReply(ids: readonly string[]) {
+    settle();
+    if (prefersCalm()) return;
+    const id = run;
+    const stillRunning = () => {
+      if (id !== run) throw new Error("cut short");
+    };
+    const cards = ids.flatMap((itemId) => itemCard(itemId) ?? []);
+    for (const card of cards) {
+      card.style.opacity = "0";
+      for (const mark of marksFor(card.dataset.item ?? "")) mark.style.backgroundSize = "0 82%";
+    }
+    const safety = setTimeout(() => id === run && settle(), SAFETY_MS);
+    try {
+      const { flights } = await markAndFly(cards, stillRunning);
+      await Promise.all([hop(resting(), 420, 80), ...flights]);
+    } catch {
+      // Cut short by the user or a new run.
+    } finally {
+      clearTimeout(safety);
+      if (id === run) settle();
+    }
+  }
+
   function settle() {
     run++;
     holding = false;
@@ -335,5 +361,5 @@ export function createDeskMotion(root: HTMLElement): DeskMotion {
     });
   }
 
-  return { settle, rest, replay, pointTo, gatherQuestions, destroy: settle };
+  return { settle, rest, replay, playReply, pointTo, gatherQuestions, destroy: settle };
 }

@@ -1,46 +1,77 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { Row } from "@/lib/edits";
+import type { Detail, Row } from "@/lib/edits";
 import { WordingForm } from "./WordingForm";
 
-type Props = { rows: Row[]; done: ReadonlySet<string>; onToggle: (id: string) => void; onAdd: (text: string) => void };
+type Props = {
+  rows: Row[];
+  details: Detail[];
+  done: readonly string[];
+  onToggle: (id: string) => void;
+  onAdd: (text: string) => void;
+  onRename: (id: string, text: string) => void;
+  /** Returns how to undo it. */
+  onDelete: (row: Row) => () => void;
+};
 
-export function Checklist({ rows, done, onToggle, onAdd }: Props) {
-  const [adding, setAdding] = useState(false);
-  const addButton = useRef<HTMLButtonElement>(null);
-  const ticked = rows.filter(({ id }) => done.has(id)).length;
+const ADDING = "new";
 
-  function close() {
-    setAdding(false);
-    requestAnimationFrame(() => addButton.current?.focus());
+export function Checklist({ rows, details, done, onToggle, onAdd, onRename, onDelete }: Props) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [removed, setRemoved] = useState<{ text: string; undo: () => void } | null>(null);
+  const count = useRef<HTMLParagraphElement>(null);
+  const ticked = rows.filter(({ id }) => done.includes(id)).length;
+
+  function close(id: string) {
+    setOpen(null);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-edit="${CSS.escape(id)}"]`)?.focus());
   }
 
   return (
     <section className="list" aria-labelledby="checklist-title">
       <h2 id="checklist-title">Checklist</h2>
-      {rows.length === 0 ? (
-        <p className="note">Nothing to deliver is confirmed yet. Ask the questions above first, or add your own.</p>
-      ) : (
-        <>
-          <p className="count" role="status">{ticked} of {rows.length} done</p>
-          <ul>
-            {rows.map(({ id, text, yours }) => (
-              <li key={id}>
+      <p className="count" ref={count} tabIndex={-1} role="status">{ticked} of {rows.length} done</p>
+      {rows.length === 0 && <p className="note">No confirmed deliverables yet. Confirm one in the brief, or add your own here.</p>}
+      <ul className="checks">
+        {rows.map((row) => (
+          <li key={row.id}>
+            {open === row.id ? (
+              <WordingForm start={row.text} label="Deliverable" action="Save" onSave={(text) => { onRename(row.id, text); close(row.id); }} onCancel={() => close(row.id)} />
+            ) : (
+              <div className="line">
                 <label className="check">
-                  <input type="checkbox" checked={done.has(id)} onChange={() => onToggle(id)} />
-                  <span className="check__text">{text}{yours && <span className="note check__by">Added by you</span>}</span>
+                  <input type="checkbox" checked={done.includes(row.id)} onChange={() => onToggle(row.id)} />
+                  <span className="line__text">
+                    <span className="check__text">{row.text}</span>
+                    {row.yours && <span className="note line__by">Added by you</span>}
+                  </span>
                 </label>
-              </li>
-            ))}
-          </ul>
-        </>
+                <button type="button" className="link" data-edit={row.id} onClick={() => setOpen(row.id)}>Edit<span className="sr-only"> {row.text}</span></button>
+                <button type="button" className="link" onClick={() => { setRemoved({ text: row.text, undo: onDelete(row) }); count.current?.focus(); }}>
+                  Delete<span className="sr-only"> {row.text}</span>
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {removed && (
+        <p className="note" role="status">
+          Deleted “{removed.text}”.{" "}
+          <button type="button" className="link" onClick={() => { removed.undo(); setRemoved(null); count.current?.focus(); }}>Undo</button>
+        </p>
       )}
-      {adding ? (
-        <WordingForm start="" label="New deliverable" action="Add" onSave={(text) => { onAdd(text); close(); }} onCancel={close} />
+      {open === ADDING ? (
+        <WordingForm start="" label="New deliverable" action="Add" onSave={(text) => { onAdd(text); close(ADDING); }} onCancel={() => close(ADDING)} />
       ) : (
-        <button ref={addButton} type="button" className="link" onClick={() => setAdding(true)}>Add a deliverable</button>
+        <button type="button" className="link" data-edit={ADDING} onClick={() => setOpen(ADDING)}>Add a deliverable</button>
       )}
+      <dl className="details">
+        {details.map(({ title, value }) => (
+          <div key={title}><dt>{title}</dt><dd className={value === null ? "tbc" : undefined}>{value ?? "TBC"}</dd></div>
+        ))}
+      </dl>
     </section>
   );
 }

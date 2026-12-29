@@ -18,12 +18,13 @@ type Props = {
   onPick: () => void;
   onShow: () => void;
   onReword: (text: string) => void;
-  onSettle: (answer: string) => void;
+  onAnswer: (answer: string) => void;
+  onRelabel: (status: "confirmed" | "unclear") => void;
   onRemove: () => void;
 };
 
-export function BriefCard({ item, selected, onPick, onShow, onReword, onSettle, onRemove }: Props) {
-  const [open, setOpen] = useState<"edit" | "settle" | null>(null);
+export function BriefCard({ item, selected, onPick, onShow, onReword, onAnswer, onRelabel, onRemove }: Props) {
+  const [open, setOpen] = useState<"edit" | "answer" | "label" | null>(null);
   const pickButton = useRef<HTMLButtonElement>(null);
   if (item.status === "blocked") return null; // blocked guesses have their own list
   const kind = isYours(item) ? "yours" : item.status;
@@ -47,20 +48,34 @@ export function BriefCard({ item, selected, onPick, onShow, onReword, onSettle, 
         ) : (
           <span className="card__empty"><span className="gap" data-landing /> To be confirmed</span>
         )}
+        {!!item.from && <span className="card__why">From the client’s reply</span>}
+        {item.labelByUser && kind === "confirmed" && <span className="card__why">Label set by you</span>}
         {kind === "unclear" && <span className="card__why">{item.reason}</span>}
       </button>
       {kind !== "yours" && <LabelMark status={item.status} />}
       {selected && open === null && (
         <div className="card__tools">
           {kind !== "missing" && <button type="button" className="link" onClick={() => setOpen("edit")}>Edit</button>}
-          {(kind === "missing" || kind === "unclear") && <button type="button" className="link" onClick={() => setOpen("settle")}>{kind === "missing" ? "Fill in" : "Settle it"}</button>}
+          {(kind === "missing" || kind === "unclear") && <button type="button" className="link" onClick={() => setOpen("answer")}>Answer</button>}
+          {item.quote && kind !== "yours" && <button type="button" className="link" onClick={() => setOpen("label")}>Change label</button>}
           <button type="button" className="link" onClick={onRemove}>Remove</button>
-          {(item.quote || kind === "missing") && <button type="button" className="link show" onClick={onShow}>Show in message</button>}
+          {(item.quote || kind === "missing") && <button type="button" className="link show" onClick={onShow}>{item.from ? "Show in reply" : "Show in message"}</button>}
         </div>
       )}
       {selected && open === "edit" && <WordingForm start={item.claim} label="Wording" action="Save" onSave={(text) => { onReword(text); close(); }} onCancel={close} />}
-      {selected && open === "settle" && (
-        <WordingForm start={kind === "missing" ? "" : item.claim} label={kind === "missing" ? item.claim : "What was decided?"} action="Save" onSave={(text) => { onSettle(text); close(); }} onCancel={close} />
+      {selected && open === "answer" && (
+        <WordingForm start="" label={kind === "missing" ? item.claim : `What does “${item.quote}” mean?`} action="Save" onSave={(text) => { onAnswer(text); close(); }} onCancel={close} />
+      )}
+      {selected && open === "label" && (
+        <fieldset className="choices">
+          <legend className="sr-only">Label for {item.claim}</legend>
+          {(["confirmed", "unclear"] as const).map((status) => (
+            <button key={status} type="button" className={`choice choice--${status}`} aria-pressed={item.status === status} onClick={() => { onRelabel(status); close(); }}>
+              <span aria-hidden="true">{LABELS[status].icon}</span> {LABELS[status].word}
+            </button>
+          ))}
+          <button type="button" className="link" onClick={close}>Cancel</button>
+        </fieldset>
       )}
     </li>
   );

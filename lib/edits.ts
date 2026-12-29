@@ -1,18 +1,27 @@
 import { buildBrief } from "./briefGenerator";
 import { buildChecklist } from "./checklist";
+import { analyzeGaps } from "./gapAnalysis";
 import { buildQuestions } from "./questionnaire";
-import type { Item } from "./schema";
+import type { AnalyzeResponse, Item, Status } from "./schema";
 
 /**
- * An item on the screen. `byUser` keeps the user's words apart from the client's:
- * "wording" = the client said it, the user reworded it. "decision" = the user decided or added it.
+ * An item on the screen. The extra fields keep the user's words apart from the client's.
+ * byUser: "wording" = the client said it, the user reworded it. "decision" = the user decided or added it.
  */
-export type EditableItem = Item & { byUser?: "wording" | "decision" };
+export type EditableItem = Item & {
+  byUser?: "wording" | "decision";
+  labelByUser?: boolean;
+  decision?: string; // the missing decision this answers, such as "Budget"
+  from?: number; // 0 or empty = the first message, 1 = the first reply, and so on
+};
 
 export const isYours = (item: EditableItem) => item.byUser === "decision";
-
+export const isSettled = (item: EditableItem) => item.status === "confirmed";
+const only = (items: EditableItem[], status: Status) => items.filter((item) => item.status === status);
 const replace = (items: EditableItem[], id: string, change: (item: EditableItem) => EditableItem) =>
   items.map((item) => (item.id === id ? change(item) : item));
+
+// ---------- What the user can change ----------
 
 /** New words for an item. The client's quote and the label stay as they are. */
 export function reword(items: EditableItem[], id: string, text: string): EditableItem[] {
@@ -21,16 +30,22 @@ export function reword(items: EditableItem[], id: string, text: string): Editabl
   return replace(items, id, (item) => (item.claim === claim ? item : { ...item, claim, byUser: item.byUser ?? "wording" }));
 }
 
-/** The user settles something unclear or missing. It counts as decided, but never as the client's words. */
-export function settle(items: EditableItem[], id: string, answer: string): EditableItem[] {
-  if (!answer.trim()) return items;
+/** The user answers something unclear or missing. It counts as decided, but never as the client's words. */
+export function answer(items: EditableItem[], id: string, text: string): EditableItem[] {
+  const words = text.trim();
+  if (!words) return items;
   return replace(items, id, (item) => ({
     ...item,
-    claim: item.status === "missing" ? `${item.claim}: ${answer.trim()}` : answer.trim(),
+    claim: item.status === "missing" ? `${item.claim}: ${words}` : words,
+    ...(item.status === "missing" ? { decision: item.claim } : {}),
     status: "confirmed",
     reason: "Decided by you, not the client.",
     byUser: "decision",
   }));
+}
+
+export function relabel(items: EditableItem[], id: string, status: "confirmed" | "unclear"): EditableItem[] {
+  return replace(items, id, (item) => (item.status === status ? item : { ...item, status, labelByUser: true, reason: "Label set by you." }));
 }
 
 export function add(items: EditableItem[], id: string, text: string, category: Item["category"]): EditableItem[] {
@@ -41,13 +56,44 @@ export function add(items: EditableItem[], id: string, text: string, category: I
 
 export const remove = (items: EditableItem[], id: string) => items.filter((item) => item.id !== id);
 
-/** The brief says which words are the user's, so a client reading it is never told they said them. */
-function marked(item: EditableItem): Item {
-  if (!item.byUser) return item;
-  return { ...item, claim: `${item.claim} ${item.byUser === "decision" ? "(added by me)" : "(my wording)"}` };
+// ---------- The client's reply ----------
+
+/** Would these words settle this decision? Uses the same rules that found it missing. */
+function settles(decision: string, words: string): boolean {
+  return !analyzeGaps(`website. ${words}`, []).missing.some((item) => item.claim === decision);
 }
 
-const only = (items: EditableItem[], status: Item["status"]) => items.filter((item) => item.status === status);
+/** Adds what the client said in a reply, and drops the gaps and vague points it clears up. */
+export function applyReply(items: EditableItem[], reply: AnalyzeResponse, from: number) {
+  const known = new Set(items.filter((item) => item.status !== "missing").map((item) => item.claim.toLowerCase()));
+  const fresh: EditableItem[] = [...reply.confirmed, ...reply.unclear]
+    .filter((item) => !known.has(item.claim.toLowerCase()))
+    .sort((a, b) => (a.evidenceStart ?? 0) - (b.evidenceStart ?? 0))
+    .map((item) => ({ ...item, id: `reply-${from}-${item.id}`, from }));
+  const cleared = (item: EditableItem) => {
+    if (item.byUser || item.labelByUser) return false;
+    if (item.status === "missing") return fresh.some(({ quote }) => settles(item.claim, quote ?? ""));
+    return item.status === "unclear" && ["date", "budget", "style"].includes(item.category) &&
+      fresh.some((other) => other.status === "confirmed" && other.category === item.category);
+  };
+  const kept = items.filter((item) => !cleared(item));
+  const gaps = only(kept, "missing");
+  const answered = items.length - kept.length;
+  return { items: [...kept.filter((item) => !gaps.includes(item)), ...fresh, ...gaps], changed: fresh.map(({ id }) => id), answered };
+}
+
+export function replyText(found: number, answered: number): string {
+  if (found === 0) return "Reply added, but it settled nothing new. You can answer the questions yourself.";
+  return `Reply added: ${answered} ${answered === 1 ? "question" : "questions"} answered, ${found} ${found === 1 ? "point" : "points"} from the client.`;
+}
+
+// ---------- What comes out ----------
+
+/** The brief says which words are the user's, so a client reading it is never told they said them. */
+function marked(item: EditableItem): Item {
+  const note = isYours(item) ? "added by me" : item.labelByUser && item.status === "confirmed" ? "confirmed by me" : item.byUser ? "my wording" : null;
+  return note ? { ...item, claim: `${item.claim} (${note})` } : item;
+}
 
 export function briefFrom(items: EditableItem[]): string {
   const copy = items.map(marked);
@@ -59,8 +105,41 @@ export const questionsFrom = (items: EditableItem[]) => buildQuestions(only(item
 export type Row = { id: string; text: string; yours: boolean };
 
 /** buildChecklist decides what belongs. Asking it one item at a time keeps each tick with its item. */
-export const checklistFrom = (items: EditableItem[]): Row[] =>
-  only(items, "confirmed").flatMap((item) => buildChecklist([item]).map((text) => ({ id: item.id, text, yours: isYours(item) })));
+export const checklistFrom = (items: EditableItem[], hidden: readonly string[] = []): Row[] =>
+  only(items, "confirmed")
+    .filter(({ id }) => !hidden.includes(id))
+    .flatMap((item) => buildChecklist([item]).map((text) => ({ id: item.id, text, yours: isYours(item) })));
 
-export const checklistText = (rows: Row[], done: ReadonlySet<string>) =>
-  ["DELIVERABLES", "", ...(rows.length ? rows.map(({ id, text, yours }) => `[${done.has(id) ? "x" : " "}] ${text}${yours ? " (added by me)" : ""}`) : ["Nothing confirmed yet"])].join("\n");
+const DETAILS = [
+  ["Pages", "Full list of pages"],
+  ["Deadline", "Launch date"],
+  ["Budget", "Budget"],
+  ["Text and pictures", "Who supplies the content"],
+  ["Final approval", "Who approves the finished work"],
+] as const;
+
+/** The decisions every job needs. A null value means nobody has settled it yet. */
+export type Detail = { title: string; value: string | null };
+
+export function detailsFrom(items: EditableItem[]): Detail[] {
+  return DETAILS.flatMap(([title, decision]): Detail[] => {
+    const yours = items.find((item) => item.decision === decision);
+    if (yours) return [{ title, value: yours.claim.replace(`${decision}: `, "") }];
+    const said = items.find((item) => item.status === "confirmed" && settles(decision, item.quote ?? ""));
+    if (said) return [{ title, value: said.claim }];
+    // Only websites need a list of pages.
+    if (title === "Pages" && !items.some((item) => item.claim === decision)) return [];
+    return [{ title, value: null }];
+  });
+}
+
+export function checklistText(items: EditableItem[], hidden: readonly string[], done: readonly string[]): string {
+  const rows = checklistFrom(items, hidden);
+  return [
+    "DELIVERABLES",
+    "",
+    ...(rows.length ? rows.map(({ id, text, yours }) => `[${done.includes(id) ? "x" : " "}] ${text}${yours ? " (added by me)" : ""}`) : ["Nothing confirmed yet"]),
+    "",
+    ...detailsFrom(items).map(({ title, value }) => `${title}: ${value ?? "TBC"}`),
+  ].join("\n");
+}

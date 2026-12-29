@@ -1,64 +1,95 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import sample from "@/fixtures/sample.json";
 import { analyze } from "@/lib/analyzeClient";
-import { add, briefFrom, checklistFrom, checklistText, isYours, questionsFrom, remove, reword, settle, type EditableItem } from "@/lib/edits";
+import { add, answer, applyReply, briefFrom, checklistFrom, checklistText, detailsFrom, isSettled, relabel, remove, replyText, reword, type EditableItem, type Row } from "@/lib/edits";
+import { checkSampleReply, SAMPLE_REPLY } from "@/lib/sampleReply";
 import type { AnalyzeResponse, Item } from "@/lib/schema";
-import { itemsInOrder } from "@/lib/screen";
+import { itemsInOrder, questionsToShow } from "@/lib/screen";
+import { loadWork, saveWork, type SavedWork } from "@/lib/storage";
 import { Pen } from "./art";
 import { BlockedGuesses } from "./BlockedGuesses";
 import { BriefCard, LABELS } from "./BriefCard";
 import { Checklist } from "./Checklist";
 import { CopyButton } from "./CopyButton";
-import { createDeskMotion, type DeskMotion } from "./desk-motion";
+import { createDeskMotion, prefersCalm, type DeskMotion } from "./desk-motion";
 import { Letter } from "./Letter";
 import { MAX_LENGTH, PasteSheet } from "./PasteSheet";
 import { Questions } from "./Questions";
+import { ReplyForm } from "./ReplyForm";
 import { WordingForm } from "./WordingForm";
 
 const SAMPLE = sample as AnalyzeResponse;
-const NONE: ReadonlySet<string> = new Set();
+type Result = NonNullable<SavedWork["result"]>;
+type ReplyDraft = { text: string; error: string | null; state: "writing" | "reading" | "slow" };
+const EMPTY_REPLY: ReplyDraft = { text: "", error: null, state: "writing" };
+const nothingToWatch = () => () => {};
 
-type Result = { data: AnalyzeResponse; isSample: boolean };
-
+/** The server can't know what is saved in the browser, so the first paint is the empty page and saved work follows. */
 export function BriefReady() {
-  const [text, setText] = useState("");
+  const inBrowser = useSyncExternalStore(nothingToWatch, () => true, () => false);
+  return inBrowser ? <Restored key="browser" /> : <Desk key="server" saved={null} />;
+}
+
+function Restored() {
+  const [saved] = useState<SavedWork | null>(() => {
+    const work = loadWork();
+    // Words typed while the page was still loading are only in the text box so far.
+    const typed = document.querySelector<HTMLTextAreaElement>("[data-view='paste'] textarea")?.value;
+    return typed && !work?.result ? { draft: typed, replyDraft: null, result: null } : work;
+  });
+  return <Desk saved={saved} />;
+}
+
+function Desk({ saved }: { saved: SavedWork | null }) {
+  const [text, setText] = useState(saved?.draft ?? "");
   const [error, setError] = useState<{ text: string; retry: boolean } | null>(null);
   const [loading, setLoading] = useState<"no" | "yes" | "slow">("no");
-  const [result, setResult] = useState<Result | null>(null);
-  const [items, setItems] = useState<EditableItem[]>([]);
-  /** The brief before the last removal, so it can be undone. */
-  const [removed, setRemoved] = useState<{ claim: string; before: EditableItem[] } | null>(null);
+  /** Everything on the desk. Every change makes a new one, so undo only has to put an old one back. */
+  const [result, setResult] = useState<Result | null>(saved?.result ?? null);
+  const [run, setRun] = useState(0);
+  const [undo, setUndo] = useState<{ text: string; action: string; back: () => void } | null>(null);
   const [adding, setAdding] = useState(false);
-  const [edited, setEdited] = useState(false);
   const [confirmingNew, setConfirmingNew] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const [done, setDone] = useState(NONE);
   const [blockedText, setBlockedText] = useState<string | null>(null);
+  const [replyDraft, setReplyDraft] = useState<ReplyDraft | null>(saved?.replyDraft == null ? null : { ...EMPTY_REPLY, text: saved.replyDraft });
+  const [arrived, setArrived] = useState<string[] | null>(null);
+  const [stored, setStored] = useState<{ work: SavedWork; ok: boolean } | null>(null);
 
   const root = useRef<HTMLDivElement>(null);
   const motion = useRef<DeskMotion | null>(null);
   const request = useRef<AbortController | null>(null);
+  const latest = useRef(result);
   const briefTitle = useRef<HTMLHeadingElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
+  const replyButton = useRef<HTMLButtonElement>(null);
 
   const view = result ? "result" : loading === "no" ? "paste" : "loading";
-  const questions = useMemo(() => questionsFrom(items), [items]);
-  const rows = useMemo(() => checklistFrom(items), [items]);
-  const count = (status: Item["status"]) => items.filter((item) => item.status === status && !isYours(item)).length;
-  const yours = items.filter(isYours).length;
+  const items: EditableItem[] = useMemo(() => result?.items ?? [], [result]);
+  const questions = useMemo(() => questionsToShow(items), [items]);
+  const rows = checklistFrom(items, result?.hidden);
+
+  // ---------- Saving ----------
+
+  const reply = replyDraft?.text ?? null;
+  const work = useMemo<SavedWork>(() => ({ draft: text, replyDraft: reply, result }), [text, reply, result]);
+  useEffect(() => {
+    const timer = setTimeout(() => setStored({ work, ok: saveWork(work) }), 250);
+    const now = () => void saveWork(work);
+    window.addEventListener("pagehide", now);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", now);
+    };
+  }, [work]);
+
+  // ---------- The pen ----------
 
   useEffect(() => () => request.current?.abort(), []);
-
-  // Nothing is stored, so a refresh would lose the user's changes. The browser asks first.
-  useEffect(() => {
-    if (!edited) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [edited]);
+  useLayoutEffect(() => { latest.current = result; }, [result]);
 
   useLayoutEffect(() => {
     if (!root.current) return;
@@ -90,23 +121,41 @@ export function BriefReady() {
 
   // Before the first paint of new results, so they are never seen without the pen.
   useLayoutEffect(() => {
-    if (!result) return;
+    if (!latest.current) return;
+    if (run === 0) {
+      // Saved work after a refresh: nobody pressed anything, so respect a computer that asks for less movement.
+      if (!prefersCalm()) void motion.current?.replay();
+      return;
+    }
     window.scrollTo({ top: 0, behavior: "instant" });
     briefTitle.current?.focus({ preventScroll: true });
     void motion.current?.replay();
-  }, [result]);
+  }, [run]);
+
+  useLayoutEffect(() => {
+    if (!arrived) return;
+    window.scrollTo({ top: 0, behavior: "instant" });
+    briefTitle.current?.focus({ preventScroll: true });
+    void motion.current?.playReply(arrived);
+  }, [arrived]);
+
+  // ---------- Checking a message ----------
 
   function show(data: AnalyzeResponse, isSample: boolean) {
-    setResult({ data, isSample });
-    setItems(itemsInOrder(data));
-    setRemoved(null);
+    setResult({ letters: [data.originalRequest], isSample, items: itemsInOrder(data), blocked: data.blocked, done: [], hidden: [], edited: false });
+    setRun((n) => n + 1);
+    clearNotices();
+    setReplyDraft(null);
+    setArrived(null);
+    setError(null);
+  }
+
+  function clearNotices() {
+    setUndo(null);
     setAdding(false);
-    setEdited(false);
     setConfirmingNew(false);
     setSelected(null);
-    setDone(NONE);
     setBlockedText(null);
-    setError(null);
   }
 
   async function check(message: string) {
@@ -118,12 +167,12 @@ export function BriefReady() {
     setError(null);
     setLoading("yes");
     const slow = setTimeout(() => setLoading("slow"), 6000);
-    const answer = await analyze(message, current.signal);
+    const found = await analyze(message, current.signal);
     clearTimeout(slow);
     if (current.signal.aborted) return;
     setLoading("no");
-    if (answer.ok) show(answer.data, false);
-    else setError({ text: answer.message, retry: true });
+    if (found.ok) show(found.data, false);
+    else setError({ text: found.message, retry: true });
   }
 
   function stop() {
@@ -132,11 +181,87 @@ export function BriefReady() {
   }
 
   function startOver() {
-    if (edited && !confirmingNew) return setConfirmingNew(true);
+    if ((result?.edited || replyDraft?.text) && !confirmingNew) return setConfirmingNew(true);
+    request.current?.abort();
     setResult(null);
-    setEdited(false);
-    setConfirmingNew(false);
+    setReplyDraft(null);
     setText("");
+    clearNotices();
+  }
+
+  // ---------- The client's reply ----------
+
+  function addReply(words: string, data: AnalyzeResponse) {
+    const before = latest.current;
+    if (!before) return;
+    const from = before.letters.length;
+    const outcome = applyReply(before.items, data, from);
+    const blocked = data.blocked.map((item) => ({ ...item, id: `reply-${from}-${item.id}` }));
+    setResult({ ...before, letters: [...before.letters, words], items: outcome.items, blocked: [...before.blocked, ...blocked], edited: true });
+    clearNotices();
+    setReplyDraft(null);
+    setArrived(outcome.changed);
+    setUndo({ text: replyText(outcome.changed.length, outcome.answered), action: "Undo reply", back: () => { setResult(before); setReplyDraft({ ...EMPTY_REPLY, text: words }); } });
+  }
+
+  async function sendReply() {
+    if (!replyDraft) return;
+    const { text: words } = replyDraft;
+    const fail = (why: string) => setReplyDraft({ text: words, error: why, state: "writing" });
+    if (!words.trim()) return fail("Paste your client’s reply first.");
+    if (words.length > MAX_LENGTH) return fail(`Shorten it to ${MAX_LENGTH.toLocaleString("en")} characters or fewer.`);
+    const current = new AbortController();
+    request.current = current;
+    setReplyDraft({ text: words, error: null, state: "reading" });
+    const slow = setTimeout(() => setReplyDraft((draft) => draft && { ...draft, state: "slow" }), 6000);
+    const found = await analyze(words, current.signal);
+    clearTimeout(slow);
+    if (current.signal.aborted) return;
+    if (found.ok) addReply(words, found.data);
+    else fail(found.message);
+  }
+
+  function stopReply() {
+    request.current?.abort();
+    setReplyDraft((draft) => draft && { ...draft, state: "writing" });
+  }
+
+  // ---------- Editing ----------
+
+  function update(change: Partial<Result>) {
+    if (!result) return;
+    setResult({ ...result, ...change, edited: true });
+    setUndo(null);
+  }
+  const change = (next: EditableItem[]) => { if (next !== items) update({ items: next }); };
+  const addNew = (words: string, category: Item["category"]) => change(add(items, `yours-${crypto.randomUUID()}`, words, category));
+
+  function removeItem(item: EditableItem) {
+    change(remove(items, item.id));
+    setUndo({ text: `Removed “${item.claim}”.`, action: "Undo", back: () => setResult(result) });
+    setSelected(null);
+    requestAnimationFrame(() => undoButton.current?.focus());
+  }
+
+  /** The client's items leave only the checklist. The user's own leave the brief too. */
+  function deleteRow({ id, yours }: Row) {
+    const item = items.find((one) => one.id === id);
+    update(yours ? { items: remove(items, id) } : { hidden: [...(result?.hidden ?? []), id] });
+    return () => setResult((now) => now && {
+      ...now,
+      hidden: now.hidden.filter((one) => one !== id),
+      items: item && !now.items.some((one) => one.id === id) ? [...now.items, item] : now.items,
+    });
+  }
+
+  function toggle(id: string) {
+    const done = result?.done ?? [];
+    update({ done: done.includes(id) ? done.filter((one) => one !== id) : [...done, id] });
+  }
+
+  function closeAdding() {
+    setAdding(false);
+    requestAnimationFrame(() => addButton.current?.focus());
   }
 
   const pick = useCallback((id: string) => {
@@ -150,35 +275,7 @@ export function BriefReady() {
     requestAnimationFrame(() => root.current?.querySelector(`[data-item="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }));
   }
 
-  function change(next: EditableItem[]) {
-    if (next === items) return;
-    setItems(next);
-    setRemoved(null);
-    setEdited(true);
-  }
-
-  function addNew(text: string, category: Item["category"]) {
-    change(add(items, `yours-${crypto.randomUUID()}`, text, category));
-  }
-
-  function removeItem(item: EditableItem) {
-    change(remove(items, item.id));
-    setRemoved({ claim: item.claim, before: items });
-    setSelected(null);
-    requestAnimationFrame(() => undoButton.current?.focus());
-  }
-
-  function closeAdding() {
-    setAdding(false);
-    requestAnimationFrame(() => addButton.current?.focus());
-  }
-
-  function toggle(id: string) {
-    const next = new Set(done);
-    if (!next.delete(id)) next.add(id);
-    setDone(next);
-    setEdited(true);
-  }
+  const isSaved = stored?.work === work && (result !== null || text !== "");
 
   return (
     <div className="app" ref={root} data-view={view}>
@@ -194,11 +291,12 @@ export function BriefReady() {
           </>
         )}
       </header>
+      {isSaved && !stored.ok && <p className="outcome" role="alert">Your work isn’t being saved, because this browser is blocking storage or it’s full. Copy anything you need before you leave.</p>}
 
       <main className="desk">
         <div className="desk__letter">
           {result ? (
-            <Letter message={result.data.originalRequest} items={items} onPick={pick} />
+            result.letters.map((words, from, { length }) => <Letter key={from} message={words} items={items} onPick={pick} from={from} total={length} />)
           ) : (
             <PasteSheet
               text={text}
@@ -219,7 +317,7 @@ export function BriefReady() {
             {result && (
               <>
                 <CopyButton text={() => briefFrom(items)} onBlocked={setBlockedText}>Copy brief</CopyButton>
-                <CopyButton text={() => checklistText(rows, done)} onBlocked={setBlockedText}>Copy checklist</CopyButton>
+                <CopyButton text={() => checklistText(items, result.hidden, result.done)} onBlocked={setBlockedText}>Copy checklist</CopyButton>
               </>
             )}
           </div>
@@ -232,6 +330,7 @@ export function BriefReady() {
           )}
           {result && (
             <>
+              {undo?.action === "Undo reply" && <UndoNote {...undo} className="outcome" onDone={() => setUndo(null)} />}
               {blockedText !== null && (
                 <div className="blocked" role="alert">
                   <label htmlFor="blocked-text">Your browser blocked copying. Copy the text from here instead.</label>
@@ -239,9 +338,8 @@ export function BriefReady() {
                   <button type="button" className="link" onClick={() => setBlockedText(null)}>Close</button>
                 </div>
               )}
-              <p className="progress" role="status">
-                {count("confirmed")} confirmed, {count("unclear")} unclear, {count("missing")} missing{yours > 0 && `, ${yours} added by you`}
-              </p>
+              <p className="progress">{items.filter(isSettled).length} of {items.length} settled{isSaved && stored.ok && <span className="note" data-saved> · Saved</span>}</p>
+              <p className="hint">Click a card to edit, answer or remove it.</p>
               <ul className="cards">
                 {items.map((item) => (
                   <BriefCard
@@ -250,24 +348,20 @@ export function BriefReady() {
                     selected={selected === item.id}
                     onPick={() => pick(item.id)}
                     onShow={() => void motion.current?.pointTo(item.id, true)}
-                    onReword={(text) => change(reword(items, item.id, text))}
-                    onSettle={(answer) => change(settle(items, item.id, answer))}
+                    onReword={(words) => change(reword(items, item.id, words))}
+                    onAnswer={(words) => change(answer(items, item.id, words))}
+                    onRelabel={(status) => change(relabel(items, item.id, status))}
                     onRemove={() => removeItem(item)}
                   />
                 ))}
               </ul>
-              {removed && (
-                <p className="note removed" role="status">
-                  Removed “{removed.claim}”.{" "}
-                  <button type="button" ref={undoButton} className="link" onClick={() => { setItems(removed.before); setRemoved(null); briefTitle.current?.focus(); }}>Undo</button>
-                </p>
-              )}
+              {undo?.action === "Undo" && <UndoNote {...undo} className="note removed" button={undoButton} onDone={() => { setUndo(null); briefTitle.current?.focus(); }} />}
               {adding ? (
-                <WordingForm start="" label="Something you know, in your words" action="Add to brief" onSave={(text) => { addNew(text, "constraint"); closeAdding(); }} onCancel={closeAdding} />
+                <WordingForm start="" label="Something you know, in your words" action="Add to brief" onSave={(words) => { addNew(words, "constraint"); closeAdding(); }} onCancel={closeAdding} />
               ) : (
                 <button type="button" ref={addButton} className="link add" onClick={() => { setAdding(true); setSelected(null); }}>Add an item</button>
               )}
-              <BlockedGuesses items={result.data.blocked} />
+              <BlockedGuesses items={result.blocked} />
             </>
           )}
         </section>
@@ -276,8 +370,38 @@ export function BriefReady() {
           <h2 id="questions-title">Questions</h2>
           {result ? (
             <>
-              <Questions questions={questions} items={items} onPick={pickFromQuestion} onCopied={() => motion.current?.gatherQuestions()} onBlocked={setBlockedText} />
-              <Checklist rows={rows} done={done} onToggle={toggle} onAdd={(text) => addNew(text, "deliverable")} />
+              <Questions
+                questions={questions}
+                onPick={pickFromQuestion}
+                onAnswer={(id, words) => change(answer(items, id, words))}
+                onCopied={() => motion.current?.gatherQuestions()}
+                onBlocked={setBlockedText}
+              />
+              {replyDraft ? (
+                <ReplyForm
+                  {...replyDraft}
+                  isSample={result.isSample && result.letters.length === 1}
+                  onChange={(words) => setReplyDraft({ ...EMPTY_REPLY, text: words })}
+                  onSend={() => void sendReply()}
+                  onSample={() => addReply(SAMPLE_REPLY, checkSampleReply())}
+                  onStop={stopReply}
+                  onCancel={() => { setReplyDraft(null); requestAnimationFrame(() => replyButton.current?.focus()); }}
+                />
+              ) : (
+                <button ref={replyButton} type="button" className="button button--wide reply-open" onClick={() => setReplyDraft(EMPTY_REPLY)}>
+                  {result.letters.length > 1 ? "Add another reply" : "Add their reply"}
+                </button>
+              )}
+              <Checklist
+                key={run}
+                rows={rows}
+                details={detailsFrom(items)}
+                done={result.done}
+                onToggle={toggle}
+                onAdd={(words) => addNew(words, "deliverable")}
+                onRename={(id, words) => change(reword(items, id, words))}
+                onDelete={deleteRow}
+              />
             </>
           ) : (
             <>
@@ -297,16 +421,26 @@ export function BriefReady() {
   );
 }
 
+type UndoProps = { text: string; action: string; back: () => void; className: string; onDone: () => void; button?: React.Ref<HTMLButtonElement> };
+
+function UndoNote({ text, action, back, className, onDone, button }: UndoProps) {
+  return (
+    <p className={className} role="status">
+      {text} <button type="button" ref={button} className="link" onClick={() => { back(); onDone(); }}>{action}</button>
+    </p>
+  );
+}
+
 /** Shown before anything is pasted: what the three labels mean. */
 function Guide() {
-  const rows = [
+  const meanings = [
     ["confirmed", "The client said it, and you’ll see their exact words."],
     ["unclear", "They said it, but it could mean anything."],
     ["missing", "They never said it, so there’s a gap to fill."],
   ] as const;
   return (
     <ul className="cards guide">
-      {rows.map(([status, meaning]) => (
+      {meanings.map(([status, meaning]) => (
         <li key={status} className={`card card--${status}`}>
           <span className="card__label"><span aria-hidden="true">{LABELS[status].icon}</span> {LABELS[status].word}</span>
           <span className="guide__text">{meaning}</span>

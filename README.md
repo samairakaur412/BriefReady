@@ -17,7 +17,7 @@ Built by Team WE BYTE.
    - **Missing:** an important decision the client never mentioned
    - **Blocked:** the AI suggested it without support from the message
 5. The user gets questions for the client, a brief and a checklist.
-6. The user can edit the result: reword, fill in, add or remove items. Their words are always marked as theirs, and the brief, questions and checklist update.
+6. The user can edit the result: answer questions, add the client's reply, reword, relabel, add or remove items. Their words are always marked as theirs, and the brief, questions and checklist update.
 
 The AI only suggests. Plain, tested code decides the label.
 
@@ -63,7 +63,7 @@ Run the tests with `npm test`.
 - The API key is stored on the server and never sent to the browser.
 - Messages are limited to 5,000 characters.
 - Each visitor can make 10 requests per minute.
-- We have no database, and our code does not log client messages.
+- Work is kept in the browser tab only, so a refresh keeps it and closing the tab clears it. We have no database, and our code does not log client messages.
 - Messages are sent to Google Gemini. On its free tier Google may use them to improve its products, so the page asks people to remove private details first.
 
 ## Testing

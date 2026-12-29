@@ -60,7 +60,7 @@ export function PasteSheet({ text, error, retry, busy, onChange, onCheck, onSamp
         <strong>Before you check it</strong>
         <p>
           Your text is sent to Google’s Gemini to be read. Google may use it to improve its products, and people there may see it.
-          Take out names and anything private first. BriefReady doesn’t keep a copy.
+          Take out names and anything private first. BriefReady doesn’t keep a copy after you close this tab.
         </p>
       </div>
       <div className="row">
