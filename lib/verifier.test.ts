@@ -101,3 +101,15 @@ describe("whole request", () => {
     expect(result.blocked).toHaveLength(1);
   });
 });
+
+describe("my own cases", () => {
+  test("a gym page the client asked for is confirmed", () => {
+    expect(check("I need a gym website with a timetable page.", "Timetable page", "timetable page").status).toBe("confirmed");
+  });
+  test("a price the client never said is blocked", () => {
+    expect(check("I need a gym website.", "Budget of 10,000", "gym website", "budget").status).toBe("blocked");
+  });
+  test("if possible means unclear", () => {
+    expect(check("Add a photo gallery if possible.", "Photo gallery", "photo gallery").status).toBe("unclear");
+  });
+});
