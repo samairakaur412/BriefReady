@@ -1,0 +1,144 @@
+{
+    "originalRequest": "Build a modern bakery website with a menu page and contact form. Need it ASAP.",
+    "confirmed": [
+        {
+            "id": "item-1",
+            "category": "deliverable",
+            "claim": "Bakery website",
+            "quote": "bakery website",
+            "evidenceStart": 15,
+            "evidenceEnd": 29,
+            "status": "confirmed",
+            "reason": "Found in the client's exact words."
+        },
+        {
+            "id": "item-2",
+            "category": "feature",
+            "claim": "Menu page",
+            "quote": "menu page",
+            "evidenceStart": 37,
+            "evidenceEnd": 46,
+            "status": "confirmed",
+            "reason": "Found in the client's exact words."
+        },
+        {
+            "id": "item-3",
+            "category": "feature",
+            "claim": "Contact form",
+            "quote": "contact form",
+            "evidenceStart": 51,
+            "evidenceEnd": 63,
+            "status": "confirmed",
+            "reason": "Found in the client's exact words."
+        }
+    ],
+    "unclear": [
+        {
+            "id": "item-6",
+            "category": "style",
+            "claim": "\"modern\" needs a clear meaning",
+            "status": "unclear",
+            "quote": "modern",
+            "reason": "Modern can mean many styles.",
+            "evidenceStart": 8,
+            "evidenceEnd": 14
+        },
+        {
+            "id": "item-7",
+            "category": "date",
+            "claim": "\"ASAP\" needs a clear meaning",
+            "status": "unclear",
+            "quote": "ASAP",
+            "reason": "No exact date given.",
+            "evidenceStart": 73,
+            "evidenceEnd": 77
+        }
+    ],
+    "missing": [
+        {
+            "id": "item-8",
+            "category": "decision",
+            "claim": "Budget",
+            "status": "missing",
+            "reason": "The client's message does not say this."
+        },
+        {
+            "id": "item-9",
+            "category": "decision",
+            "claim": "Who supplies the content",
+            "status": "missing",
+            "reason": "The client's message does not say this."
+        },
+        {
+            "id": "item-10",
+            "category": "decision",
+            "claim": "Full list of pages",
+            "status": "missing",
+            "reason": "The client's message does not say this."
+        },
+        {
+            "id": "item-11",
+            "category": "decision",
+            "claim": "Who approves the finished work",
+            "status": "missing",
+            "reason": "The client's message does not say this."
+        }
+    ],
+    "blocked": [
+        {
+            "id": "item-4",
+            "category": "deliverable",
+            "claim": "Five pages",
+            "quote": "website",
+            "evidenceStart": 22,
+            "evidenceEnd": 29,
+            "status": "blocked",
+            "reason": "The claim has a number or date that the quote does not."
+        },
+        {
+            "id": "item-5",
+            "category": "date",
+            "claim": "Finish in seven days",
+            "status": "blocked",
+            "reason": "The quoted words are not in the client's message."
+        }
+    ],
+    "questions": [
+        {
+            "text": "Please confirm: budget?",
+            "priority": 1,
+            "reason": "The client's message does not say this."
+        },
+        {
+            "text": "Please confirm: who supplies the content?",
+            "priority": 2,
+            "reason": "The client's message does not say this."
+        },
+        {
+            "text": "Please confirm: full list of pages?",
+            "priority": 3,
+            "reason": "The client's message does not say this."
+        },
+        {
+            "text": "Please confirm: who approves the finished work?",
+            "priority": 4,
+            "reason": "The client's message does not say this."
+        },
+        {
+            "text": "You wrote \"modern\". Can you be more specific?",
+            "priority": 5,
+            "reason": "Modern can mean many styles."
+        },
+        {
+            "text": "You wrote \"ASAP\". Can you be more specific?",
+            "priority": 6,
+            "reason": "No exact date given."
+        }
+    ],
+    "brief": "PROJECT BRIEF\n\nConfirmed\n- Bakery website\n- Menu page\n- Contact form\n\nTo be confirmed\n- \"modern\" needs a clear meaning: To be confirmed\n- \"ASAP\" needs a clear meaning: To be confirmed\n- Budget: To be confirmed\n- Who supplies the content: To be confirmed\n- Full list of pages: To be confirmed\n- Who approves the finished work: To be confirmed",
+    "deliverables": [
+        "Bakery website",
+        "Menu page",
+        "Contact form"
+    ]
+}
