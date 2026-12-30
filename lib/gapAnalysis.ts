@@ -1,4 +1,5 @@
 import type { Candidate, Item } from "./schema";
+import { hideNames } from "./names";
 import { verifyCandidate } from "./verifier";
 
 // ---------- Vague words ----------
@@ -10,7 +11,7 @@ const VAGUE: { term: string; category: Item["category"]; ask: string }[] = [
   { term: "urgent", category: "date", ask: "No exact date given." },
   { term: "quickly", category: "date", ask: "No exact date given." },
   { term: "soon", category: "date", ask: "No exact date given." },
-    { term: "fast", category: "date", ask: "No exact date given." },
+  { term: "fast", category: "date", ask: "No exact date given." },
   { term: "modern", category: "style", ask: "Modern can mean many styles." },
   { term: "simple", category: "style", ask: "Simple is not defined." },
   { term: "clean", category: "style", ask: "Clean is not defined." },
@@ -81,25 +82,35 @@ function findMissing(request: string): Omit<Item, "id">[] {
 
 // ---------- Put everything together ----------
 
-export function analyzeGaps(request: string, candidates: Candidate[]) {
+// "A menu page" and "menu page." are the same point
+const sameClaim = (claim: string) =>
+  claim.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").replace(/^\s*(a|an|the)\s+/, "").trim();
+
+export function analyzeGaps(request: string, candidates: Candidate[], names: readonly string[] = []) {
+  const text = hideNames(request, names); // same length, so positions match the original
   const items: Item[] = [];
   const seen = new Set<string>();
   for (const candidate of candidates) {
-    const key = candidate.claim.trim().toLowerCase();
+    const key = sameClaim(candidate.claim);
     if (seen.has(key)) continue; // the AI sometimes repeats itself
     seen.add(key);
-    items.push(verifyCandidate(request, candidate, `item-${items.length + 1}`));
+        const item = verifyCandidate(request, candidate, `item-${items.length + 1}`, names);
+    // Two vague points from the same words, such as "Simple app" and "Simple", are one point
+    const repeated = items.some(
+      (i) => i.status === "unclear" && i.reason === item.reason && item.reason.startsWith("This wording") &&
+        i.quote?.toLowerCase() === item.quote?.toLowerCase(),
+    );
+    if (!repeated) items.push(item);
   }
 
   // Our own word list runs even if the AI forgot a vague word.
-  for (const v of findVagueTerms(request)) {
-    const alreadyShown = items.some(
-      (i) =>
-        i.status === "unclear" &&
-        i.evidenceStart! <= v.start &&
-        i.evidenceEnd! >= v.end &&
-        findVagueTerms(i.quote!).length === 1,
-    );
+  // Each word is asked about once, however often the client repeats it.
+  for (const v of findVagueTerms(text)) {
+    const alreadyShown = items.some((i) => {
+      if (i.status !== "unclear") return false;
+      const terms = new Set(findVagueTerms(text.slice(i.evidenceStart, i.evidenceEnd)).map((t) => t.term));
+      return terms.size === 1 && terms.has(v.term);
+    });
     if (alreadyShown) continue;
     const quote = request.slice(v.start, v.end);
     items.push({
@@ -114,7 +125,10 @@ export function analyzeGaps(request: string, candidates: Candidate[]) {
     });
   }
 
-  for (const missing of findMissing(request)) {
+  // "I can pay 5k" is a budget even without the word budget
+  const hasBudget = items.some((i) => i.category === "budget" && i.status !== "blocked");
+  for (const missing of findMissing(text)) {
+    if (missing.claim === "Budget" && hasBudget) continue;
     items.push({ id: `item-${items.length + 1}`, ...missing });
   }
 

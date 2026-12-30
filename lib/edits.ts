@@ -63,6 +63,11 @@ function settles(decision: string, words: string): boolean {
   return !analyzeGaps(`website. ${words}`, []).missing.some((item) => item.claim === decision);
 }
 
+/** Does this point settle the decision? The quote may be only "5k", so the category counts too. */
+function covers(decision: string, { category, quote }: EditableItem): boolean {
+  return settles(decision, quote ?? "") || (decision === "Budget" && category === "budget");
+}
+
 /** Adds what the client said in a reply, and drops the gaps and vague points it clears up. */
 export function applyReply(items: EditableItem[], reply: AnalyzeResponse, from: number, asked: (id: string) => string | undefined) {
   const known = new Set(items.filter((item) => item.status !== "missing").map((item) => item.claim.toLowerCase()));
@@ -72,14 +77,14 @@ export function applyReply(items: EditableItem[], reply: AnalyzeResponse, from: 
     .map((item) => ({ ...item, id: `reply-${from}-${item.id}`, from }));
   const cleared = (item: EditableItem) => {
     if (item.byUser || item.labelByUser) return false;
-    if (item.status === "missing") return fresh.some(({ quote }) => settles(item.claim, quote ?? ""));
+    if (item.status === "missing") return fresh.some((other) => covers(item.claim, other));
     return item.status === "unclear" && ["date", "budget", "style"].includes(item.category) &&
       fresh.some((other) => other.status === "confirmed" && other.category === item.category);
   };
   const kept = items.filter((item) => !cleared(item));
   const gaps = only(kept, "missing");
   const answered: Answered[] = items.filter((item) => !kept.includes(item)).flatMap((before) => {
-    const by = fresh.find((item) => (before.status === "missing" ? settles(before.claim, item.quote ?? "") : item.status === "confirmed" && item.category === before.category));
+    const by = fresh.find((item) => (before.status === "missing" ? covers(before.claim, item) : item.status === "confirmed" && item.category === before.category));
     const question = asked(before.id);
     return by && question ? [{ question, before, itemId: by.id }] : [];
   });
@@ -150,7 +155,7 @@ export function detailsFrom(items: EditableItem[]): Detail[] {
   return DETAILS.flatMap(([title, decision]): Detail[] => {
     const yours = items.find((item) => item.decision === decision);
     if (yours) return [{ title, value: yours.claim.replace(`${decision}: `, "") }];
-    const said = items.find((item) => item.status === "confirmed" && settles(decision, item.quote ?? ""));
+    const said = items.find((item) => item.status === "confirmed" && covers(decision, item));
     if (said) return [{ title, value: said.claim }];
     // Only websites need a list of pages.
     if (title === "Pages" && !items.some((item) => item.claim === decision)) return [];

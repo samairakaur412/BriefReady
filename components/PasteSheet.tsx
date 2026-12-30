@@ -22,7 +22,6 @@ export function PasteSheet({ text, error, retry, busy, onChange, onCheck, onSamp
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const over = text.length - MAX_LENGTH;
-  const showCount = text.length > MAX_LENGTH * 0.8;
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -46,15 +45,13 @@ export function PasteSheet({ text, error, retry, busy, onChange, onCheck, onSamp
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) submit(event);
         }}
         placeholder="An email, a text, a voice note you typed up. However messy it is."
-        aria-describedby={`${id}-privacy${error ? ` ${id}-error` : ""}${showCount ? ` ${id}-count` : ""}`}
+        aria-describedby={`${id}-privacy${error ? ` ${id}-error` : ""} ${id}-count`}
         aria-invalid={error !== null || over > 0}
         rows={7}
       />
-      {showCount && (
-        <p className="note" id={`${id}-count`} data-over={over > 0 || undefined}>
-          {over > 0 ? `Too long by ${count(over)} ${over === 1 ? "character" : "characters"}. The limit is ${count(MAX_LENGTH)}.` : `${count(text.length)} of ${count(MAX_LENGTH)} characters`}
-        </p>
-      )}
+      <p className="note" id={`${id}-count`} data-over={over > 0 || undefined}>
+        {over > 0 ? `Too long by ${count(over)} ${over === 1 ? "character" : "characters"}. The limit is ${count(MAX_LENGTH)}.` : `${count(text.length)} of ${count(MAX_LENGTH)} characters`}
+      </p>
       {error && <p className="error" id={`${id}-error`} role="alert">{error}</p>}
       <div className="privacy" id={`${id}-privacy`}>
         <strong>Before you check it</strong>

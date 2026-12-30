@@ -13,13 +13,18 @@ const MAX_ITEMS = 40;
 
 const SYSTEM_PROMPT = `You read one message from a client to a freelancer and list what the client said they want.
 
-Return candidates. Each one has:
-- claim: a short label of at most 8 words. Use the client's own words. Call the writer "Client" when they say they will do something, for example "Client sends the photos".
+Return candidates and names. Each candidate has:
+- claim: a short label of at most 8 words. Use the client's own words. Name the thing itself, so "Logo", not "I need a logo". Call the writer "Client" when they say they will do something, for example "Client sends the photos".
 - category: "deliverable" (something to be made, such as a page), "feature" (something it must do), "constraint" (a limit, or something ruled out), "date" (any timing), "budget" (money), "responsibility" (who provides, writes or approves something) or "style" (how it should look or feel).
 - quote: the exact words that support the claim, copied character for character from the message, including spelling mistakes. Use the shortest unbroken piece that supports the claim. Never join separate pieces, fix or shorten them.
+- vague: true if two careful people could understand the wording differently, such as "classy", "like Apple", "jaldi" or "a good price". Otherwise false. Plain things such as "contact form" or "5 pages" are false.
+
+names lists every proper name in the message: businesses, brands, people, products and places. Copy each one exactly as written, only the name itself, such as "Modern" from "my brand is called Modern". An empty list is fine.
 
 Rules:
 - One candidate for each separate thing. "A menu page and a contact form" is two.
+- Read each word in context. In "Modern Bakery" or "our company ASAP", the word is part of a name, not a wish, so never list it as a style or a deadline.
+- If the message repeats itself, or was pasted more than once, list each thing only once.
 - Include vague wishes too, such as "modern" or "ASAP", with the vague words as the quote.
 - When the client rules something out, keep the "no" in both the claim and the quote.
 - Only list what is written. Do not guess, suggest, complete or infer features, numbers, dates, prices or people.
@@ -38,12 +43,14 @@ const RESPONSE_SCHEMA = {
           claim: { type: "string" },
           category: { type: "string", enum: CategorySchema.options },
           quote: { type: "string" },
+          vague: { type: "boolean" },
         },
-        required: ["claim", "category", "quote"],
+        required: ["claim", "category", "quote", "vague"],
       },
     },
+    names: { type: "array", items: { type: "string" } },
   },
-  required: ["candidates"],
+  required: ["candidates", "names"],
 };
 
 /** The name says what went wrong and is safe to log. Never put the client's text or the key in here. */
@@ -113,16 +120,16 @@ async function ask(apiKey: string, model: string, request: string): Promise<unkn
   return readCandidates(text);
 }
 
-export function readCandidates(text: string | undefined): { candidates: unknown[] } {
+export function readCandidates(text: string | undefined): { candidates: unknown[]; names: unknown[] } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text ?? "");
   } catch {
     throw new GeminiError("GeminiBadAnswer");
   }
-  const candidates = (parsed as { candidates?: unknown } | null)?.candidates;
+  const { candidates, names } = (parsed ?? {}) as { candidates?: unknown; names?: unknown };
   if (!Array.isArray(candidates)) throw new GeminiError("GeminiBadAnswer");
-  return { candidates: candidates.slice(0, MAX_ITEMS) };
+  return { candidates: candidates.slice(0, MAX_ITEMS), names: Array.isArray(names) ? names : [] };
 }
 
 /**

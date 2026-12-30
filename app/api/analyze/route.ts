@@ -20,7 +20,7 @@ function fail(message: string, status: number) {
 async function extractWithOneRetry(request: string) {
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      return ExtractionSchema.parse(await extractCandidates(request)).candidates;
+      return ExtractionSchema.parse(await extractCandidates(request));
     } catch (error) {
       // Log only the type of error, never the client's text.
       console.error("extraction failed", attempt, error instanceof Error ? error.name : "unknown");
@@ -43,12 +43,15 @@ export async function POST(req: Request) {
   }
 
   const { request } = input.data;
-  const candidates = await extractWithOneRetry(request);
-  if (!candidates) {
+  const extraction = await extractWithOneRetry(request);
+  if (!extraction) {
     return fail("The AI is not responding right now. Please try again in a minute.", 502);
   }
 
-  const gaps = analyzeGaps(request, candidates);
+  const gaps = analyzeGaps(request, extraction.candidates, extraction.names);
+    if (gaps.confirmed.length === 0 && gaps.unclear.length === 0) {
+    return fail("We couldn't find a project request in this. Please check that you pasted the right message.", 422);
+  }
   const result: AnalyzeResponse = {
     originalRequest: request,
     ...gaps,
