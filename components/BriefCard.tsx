@@ -59,7 +59,7 @@ export function BriefCard({ item, selected, onPick, onShow, onReword, onAnswer, 
           {(kind === "missing" || kind === "unclear") && <button type="button" className="link" onClick={() => setOpen("answer")}>Answer</button>}
           {item.quote && kind !== "yours" && <button type="button" className="link" onClick={() => setOpen("label")}>Change label</button>}
           <button type="button" className="link" onClick={onRemove}>Remove</button>
-          {(item.quote || kind === "missing") && <button type="button" className="link show" onClick={onShow}>{item.from ? "Show in reply" : "Show in message"}</button>}
+          {item.quote && <button type="button" className="link show" onClick={onShow}>{item.from ? "Show in reply" : "Show in message"}</button>}
         </div>
       )}
       {selected && open === "edit" && <WordingForm start={item.claim} label="Wording" action="Save" onSave={(text) => { onReword(text); close(); }} onCancel={close} />}

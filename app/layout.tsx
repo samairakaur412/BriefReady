@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   description: "See what your client said, what they left vague, and what nobody has decided.",
 };
 
-export const viewport: Viewport = { themeColor: "#FBF8EC", colorScheme: "light" };
+export const viewport: Viewport = { themeColor: "#1F493B", colorScheme: "light" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

@@ -1,3 +1,4 @@
+import { conflictQuestion, isConflict } from "./conflicts";
 import { questionsFrom, type EditableItem } from "./edits";
 import { buildQuestions } from "./questionnaire";
 import type { AnalyzeResponse, Item, Question } from "./schema";
@@ -49,9 +50,15 @@ export type AskedQuestion = Question & { itemId?: string };
  * natural words here. Any other sentence it writes is shown exactly as it is.
  */
 export function questionsToShow(items: EditableItem[]): AskedQuestion[] {
-  return questionsFrom(items).map((question) => {
+  const all = questionsFrom(items);
+  const once = all.filter((question, i) => all.findIndex((other) => other.text === question.text) === i);
+  return once.flatMap((question) => {
     const item = items.find((one) => buildQuestions(one.status === "unclear" ? [one] : [], one.status === "missing" ? [one] : [])[0]?.text === question.text);
     if (!item) return question;
+    if (isConflict(item)) {
+      const ask = conflictQuestion(item, items);
+      return ask ? { ...question, ...ask, itemId: item.id } : [];
+    }
     const general = question.text.startsWith("Please confirm:") || question.text.endsWith("Can you be more specific?");
     const natural = item.status === "missing" ? MISSING[item.claim] : UNCLEAR[item.category]?.(item.quote ?? "");
     return general && natural ? { ...question, text: natural[0], reason: natural[1], itemId: item.id } : { ...question, itemId: item.id };

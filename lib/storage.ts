@@ -25,6 +25,7 @@ const result = z
   .object({
     letters: z.array(z.string()).min(1),
     isSample: z.boolean(),
+    rulesOnly: z.boolean().optional(),
     items: z.array(item),
     blocked: z.array(item),
     done: z.array(z.string()),

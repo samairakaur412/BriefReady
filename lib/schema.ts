@@ -23,10 +23,14 @@ export const CandidateSchema = z.object({
   category: CategorySchema,
   claim: z.string().min(1),
   quote: z.string(),
+  // The AI thinks this could mean different things. It can only make a label more careful.
+  vague: z.boolean().optional().catch(undefined),
 });
 
 export const ExtractionSchema = z.object({
   candidates: z.array(CandidateSchema).max(40),
+  // Names in the message, such as "Modern Bakery", so their words are not read as wishes
+  names: z.array(z.string()).catch([]).default([]),
 });
 
 // 3. What our own code decides
@@ -61,6 +65,7 @@ export type AnalyzeResponse = {
   questions: Question[];
   brief: string;
   deliverables: string[];
+  rulesOnly?: boolean; // true when the AI could not be reached
 };
 
 export type ErrorResponse = { error: string };

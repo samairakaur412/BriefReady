@@ -23,7 +23,6 @@ export function PasteSheet({ text, error, retry, busy, onChange, onCheck, onSamp
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const over = text.length - MAX_LENGTH;
-  const showCount = text.length > MAX_LENGTH * 0.8;
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -38,7 +37,7 @@ export function PasteSheet({ text, error, retry, busy, onChange, onCheck, onSamp
       <header className="landing-header" style={{ marginBottom: "1.25rem", textAlign: "center" }}>
         <h1
           style={{
-            fontSize: "4rem",
+            fontSize: "clamp(2.6rem, 11vw, 4rem)",
             fontWeight: 700,
             margin: 0,
           }}
@@ -73,17 +72,16 @@ export function PasteSheet({ text, error, retry, busy, onChange, onCheck, onSamp
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) submit(event);
         }}
         placeholder="An email, a text, a voice note you typed up. However messy it is."
-        aria-describedby={`${error ? `${id}-error` : ""}${showCount ? ` ${id}-count` : ""}`.trim() || undefined}
+        aria-describedby={`${id}-privacy${error ? ` ${id}-error` : ""} ${id}-count`}
         aria-invalid={error !== null || over > 0}
         rows={4}
         style={{ minHeight: "6rem", height: "6rem" }}
       />
-      {showCount && (
-        <p className="note" id={`${id}-count`} data-over={over > 0 || undefined}>
-          {over > 0 ? `Too long by ${count(over)} ${over === 1 ? "character" : "characters"}. The limit is ${count(MAX_LENGTH)}.` : `${count(text.length)} of ${count(MAX_LENGTH)} characters`}
-        </p>
-      )}
+      <p className="note" id={`${id}-count`} data-over={over > 0 || undefined}>
+        {over > 0 ? `Too long by ${count(over)} ${over === 1 ? "character" : "characters"}. The limit is ${count(MAX_LENGTH)}.` : `${count(text.length)} of ${count(MAX_LENGTH)} characters`}
+      </p>
       {error && <p className="error" id={`${id}-error`} role="alert">{error}</p>}
+      <p className="note privacy" id={`${id}-privacy`}>Your text goes to Google’s Gemini, and people at Google may see it. Take out names and anything private first.</p>
       <div className="row">
         <button type="submit" className="button button--main" disabled={busy}>{retry ? "Try again" : "Check this message"}</button>
         <button type="button" className="button" disabled={busy} onClick={onSample}>Try a sample</button>
