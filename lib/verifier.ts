@@ -1,5 +1,6 @@
 import type { Candidate, Item } from "./schema";
 import { findVagueTerms } from "./gapAnalysis";
+import { hideNames } from "./names";
 
 // ---------- Finding the quote ----------
 
@@ -150,9 +151,11 @@ export function verifyCandidate(
   request: string,
   candidate: Candidate,
   id: string,
+  names: readonly string[] = [],
 ): Item {
   const { category, claim, quote } = candidate;
-  const found = findQuote(request, quote);
+   // Look outside names first, so "ASAP" is not matched to "ASAP Couriers"
+  const found = findQuote(hideNames(request, names), quote) ?? findQuote(request, quote);
 
   // No quote, no claim.
   if (!found) {
@@ -194,13 +197,16 @@ export function verifyCandidate(
   }
 
   // Is the quote nothing but a vague word, like "need it ASAP"?
-  const vagueInQuote = findVagueTerms(item.quote);
-  let rest = item.quote;
-  for (const v of vagueInQuote) rest = rest.replace(item.quote.slice(v.start, v.end), " ");
+  // Names are hidden first, so the brand "Modern" is not read as a style.
+  const quoteText = hideNames(request, names).slice(found.start, found.end);
+  const vagueInQuote = findVagueTerms(quoteText);
+  let rest = quoteText;
+  for (const v of vagueInQuote) rest = rest.replace(quoteText.slice(v.start, v.end), " ");
   rest = rest.replace(/\b(a|an|the|it|this|we|i|is|be|as|in|need|needs|want|look|looks|very|please)\b/gi, " ");
   const onlyVague = vagueInQuote.length > 0 && !/\p{L}/u.test(rest);
   if (
-    findVagueTerms(claim).length > 0 ||
+    // A vague word in the claim counts only if it is vague in the quote too
+    findVagueTerms(claim).some((c) => vagueInQuote.some((q) => q.term === c.term) || findVagueTerms(item.quote).every((q) => q.term !== c.term)) ||
     onlyVague ||
     (category === "date" && vagueInQuote.length > 0)
   ) {
@@ -213,6 +219,10 @@ export function verifyCandidate(
       ...item, status: "unclear",
       reason: `The quote does not say: ${added.join(", ")}.`,
     };
+  }
+
+  if (candidate.vague) {
+    return { ...item, status: "unclear", reason: "This wording can mean different things." };
   }
 
   return { ...item, status: "confirmed", reason: "Found in the client's exact words." };
