@@ -144,7 +144,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
   // ---------- Checking a message ----------
 
   function show(data: AnalyzeResponse, isSample: boolean) {
-    setResult({ letters: [data.originalRequest], isSample, items: itemsInOrder(data), blocked: data.blocked, done: [], hidden: [], edited: false, answered: [] });
+    setResult({ letters: [data.originalRequest], isSample, rulesOnly: data.rulesOnly, items: itemsInOrder(data), blocked: data.blocked, done: [], hidden: [], edited: false, answered: [] });
     setRun((n) => n + 1);
     clearNotices();
     setReplyDraft(null);
@@ -175,6 +175,17 @@ function Desk({ saved }: { saved: SavedWork | null }) {
     setLoading("no");
     if (found.ok) show(found.data, false);
     else setError({ text: found.message, retry: true });
+  }
+
+  /** After a rules-only result: the same message again, now that the AI may be free. */
+  function checkAgain() {
+    const message = result?.letters[0];
+    if (!message) return;
+    setResult(null);
+    setReplyDraft(null);
+    clearNotices();
+    setText(message);
+    void check(message);
   }
 
   function stop() {
@@ -219,7 +230,8 @@ function Desk({ saved }: { saved: SavedWork | null }) {
     const found = await analyze(words, current.signal);
     clearTimeout(slow);
     if (current.signal.aborted) return;
-    if (found.ok) addReply(words, found.data);
+    if (found.ok && found.data.rulesOnly) fail("The AI is busy right now. Your text is still here. Try again in a minute.");
+    else if (found.ok) addReply(words, found.data);
     else fail(found.message);
   }
 
@@ -304,7 +316,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
       <header className="top">
         <h1>BriefReady</h1>
         <p className="top__notice">
-          {!result ? "See what your client said, what’s vague, and what nobody has decided." : result.isSample ? "Sample results. No AI was used." : ""}
+          {!result ? "See what your client said, what’s vague, and what nobody has decided." : result.isSample ? "Sample results. No AI was used." : result.rulesOnly ? "Checked by our rules only." : "AI draft, please review."}
         </p>
         {result && (
           <>
@@ -313,6 +325,12 @@ function Desk({ saved }: { saved: SavedWork | null }) {
           </>
         )}
       </header>
+      {result?.rulesOnly && !result.edited && (
+        <p className="outcome" role="status">
+          The AI is busy, so only our own rules read this message. They found the vague words and gaps, but they can’t confirm requirements.{" "}
+          <button type="button" className="link" onClick={checkAgain}>Check again with AI</button>
+        </p>
+      )}
       {isSaved && !stored.ok && <p className="outcome" role="alert">Your work isn’t being saved, because this browser is blocking storage or it’s full. Copy anything you need before you leave.</p>}
 
       <main className="desk">

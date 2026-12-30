@@ -2,10 +2,10 @@ import "server-only";
 import { GoogleGenAI } from "@google/genai";
 import { CategorySchema } from "./schema";
 
-/** Tried in order. The API route asks twice at most, so the second try can use the second model. */
-const DEFAULT_MODELS = "gemini-3.5-flash-lite,gemini-4-hydrogen";
-/** Two tries must fit in the 60 seconds the route may run. */
-const TIMEOUT_MS = 25_000;
+/** Tried in order. The API route asks three times at most, so each try can use another model. */
+const DEFAULT_MODELS = "gemini-3.5-flash-lite,gemini-3.8-flash,gemini-4-hydrogen";
+/** Three tries must fit in the 60 seconds the route may run. */
+const TIMEOUT_MS = 17_000;
 /** How long a model that just failed waits behind the others. */
 const REST_MS = 60_000;
 /** ExtractionSchema refuses longer lists. */
@@ -106,7 +106,7 @@ async function ask(apiKey: string, model: string, request: string): Promise<unkn
         store: false,
         automatic_continuation: false,
       },
-      // route.ts does the one retry, so the SDK must not add its own.
+      // tryAI.ts does the retries, so the SDK must not add its own.
       { signal, maxRetries: 0 },
     );
     text = interaction.output_text;

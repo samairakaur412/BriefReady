@@ -65,6 +65,7 @@ export type AnalyzeResponse = {
   questions: Question[];
   brief: string;
   deliverables: string[];
+  rulesOnly?: boolean; // true when the AI could not be reached
 };
 
 export type ErrorResponse = { error: string };
