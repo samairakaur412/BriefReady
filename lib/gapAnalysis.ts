@@ -65,7 +65,7 @@ const DECISIONS: { claim: string; settledBy: RegExp; onlyIf?: RegExp }[] = [
   },
   {
     claim: "Who approves the finished work",
-    settledBy: /\b(approv\w+|sign[\s-]?off|final say)\b/i,
+    settledBy: /\b(approv\w+|sign[\s-]?off|final (say|call|decision|ok)|(will|can|must|should|to) (finali[sz]e|decide))\b/i,
   },
 ];
 
