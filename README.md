@@ -9,7 +9,7 @@ Built by Team WE BYTE.
 ## How it works
 
 1. The user pastes a client message.
-2. Gemini suggests possible requirements, each with a quote. *(in progress)*
+2. Gemini suggests possible requirements, each with a quote.
 3. Our own code checks every suggestion against the client's exact words.
 4. Each point is labelled:
    - **Confirmed:** the client clearly said it
@@ -17,6 +17,7 @@ Built by Team WE BYTE.
    - **Missing:** an important decision the client never mentioned
    - **Blocked:** the AI suggested it without support from the message
 5. The user gets questions for the client, a brief and a checklist.
+6. The user can edit the result: answer questions, add the client's reply, see and change earlier answers, reword, relabel, add or remove items. Their words are always marked as theirs, and the brief, questions and checklist update.
 
 The AI only suggests. Plain, tested code decides the label.
 
@@ -47,6 +48,8 @@ Create a file named `.env.local` with your own Gemini key:
 GEMINI_API_KEY=your_key_here
 ```
 
+Without a key, "Try a sample" still works, but checking your own message shows an error. To use other models, add `GEMINI_MODEL` and `GEMINI_FALLBACK_MODELS`.
+
 Then run:
 
 ```bash
@@ -60,7 +63,8 @@ Run the tests with `npm test`.
 - The API key is stored on the server and never sent to the browser.
 - Messages are limited to 5,000 characters.
 - Each visitor can make 10 requests per minute.
-- We have no database, and our code does not log client messages.
+- Work is kept in the browser tab only, so a refresh keeps it and closing the tab clears it. We have no database, and our code does not log client messages.
+- Messages are sent to Google Gemini. On its free tier Google may use them to improve its products, so the page asks people to remove private details first.
 
 ## Testing
 
@@ -79,9 +83,9 @@ Run the tests with `npm test`.
 | Member | Work |
 | --- | --- |
 | Samaira Kaur | Project setup, API, fact-checking rules, tests, deployment |
-| Ishita Garg | Website screens and Gemini integration *(in progress)* |
-| Akshitaa Saikia | Questions, brief and checklist *(in progress)* |
+| Ishita Garg | Website screens and Gemini integration |
+| Akshitaa Saikia | Questions, brief and checklist |
 
 ## AI and tools disclosure
 
-Claude (Anthropic) helped plan the project and wrote starter code for the API, the checking rules and the tests, and helped draft this README. The team reviewed and tested the code. The project was started with `create-next-app`.
+Claude (Anthropic) helped plan the project and wrote starter code for the API, the checking rules and the tests, and helped draft this README. The team reviewed and tested the code. The project was started with `create-next-app`. The website screens and the Gemini integration are carried over from an earlier version of BriefReady made by Ishita with Claude Code, then adapted to this project's API.
