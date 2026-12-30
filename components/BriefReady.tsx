@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import sample from "@/fixtures/sample.json";
 import { analyze } from "@/lib/analyzeClient";
 import { add, answer, answersToShow, applyReply, askAgain, briefFrom, checklistFrom, checklistText, detailsFrom, isSettled, relabel, remove, replyText, reword, type EditableItem, type Row } from "@/lib/edits";
+import { choose } from "@/lib/conflicts";
 import { checkSampleReply, SAMPLE_REPLY } from "@/lib/sampleReply";
 import type { AnalyzeResponse, Item } from "@/lib/schema";
 import { itemsInOrder, questionsToShow } from "@/lib/screen";
@@ -18,6 +19,7 @@ import { Letter } from "./Letter";
 import { MAX_LENGTH, PasteSheet } from "./PasteSheet";
 import { Questions } from "./Questions";
 import { ReplyForm } from "./ReplyForm";
+import { Summary } from "./Summary";
 import { WordingForm } from "./WordingForm";
 
 const SAMPLE = sample as AnalyzeResponse;
@@ -260,7 +262,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
     const [settled] = answer([before], id, words);
     const others = result.answered.filter((one) => one !== old);
     update({
-      items: items.map((item) => (item.id === id ? settled : item)),
+      items: choose(items, before).map((item) => (item.id === id ? settled : item)),
       answered: old ? result.answered : question ? [...others, { question, before, itemId: id }] : others,
     });
   }
@@ -332,6 +334,8 @@ function Desk({ saved }: { saved: SavedWork | null }) {
         </p>
       )}
       {isSaved && !stored.ok && <p className="outcome" role="alert">Your work isn’t being saved, because this browser is blocking storage or it’s full. Copy anything you need before you leave.</p>}
+
+      {result && <Summary items={items} />}
 
       <main className="desk">
         <div className="desk__letter">

@@ -119,7 +119,7 @@ const NEUTRAL = new Set(
 
 const stem = (word: string) => word.replace(/(ies|ing|es|ed|s|y)$/, "");
 
-function contentWords(text: string) {
+export function contentWords(text: string) {
   return (simplify(text).clean.match(/[\p{L}\p{N}]+/gu) ?? []).filter(
     // numbers are skipped here because numbersAndDates() already checks them
     (word) => !NEUTRAL.has(word) && !/^\d/.test(word),
