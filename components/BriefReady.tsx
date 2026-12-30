@@ -16,6 +16,12 @@ import { CopyButton } from "./CopyButton";
 import { createDeskMotion, prefersCalm, type DeskMotion } from "./desk-motion";
 import { Letter } from "./Letter";
 import { MAX_LENGTH, PasteSheet } from "./PasteSheet";
+import { GlyphTransition, type GlyphPhase } from "./GlyphTransition";
+import { LightTransition } from "./LightTransition";
+import { RippleTransition } from "./RippleTransition";
+
+const TRANSITION: "rays" | "glyphs" | "ripple" = "ripple";
+const MIN_TRANSITION_MS = 6000;
 import { Questions } from "./Questions";
 import { ReplyForm } from "./ReplyForm";
 import { WordingForm } from "./WordingForm";
@@ -24,7 +30,7 @@ const SAMPLE = sample as AnalyzeResponse;
 type Result = NonNullable<SavedWork["result"]>;
 type ReplyDraft = { text: string; error: string | null; state: "writing" | "reading" | "slow" };
 const EMPTY_REPLY: ReplyDraft = { text: "", error: null, state: "writing" };
-const nothingToWatch = () => () => {};
+const nothingToWatch = () => () => { };
 
 /** The server can't know what is saved in the browser, so the first paint is the empty page and saved work follows. */
 export function BriefReady() {
@@ -57,6 +63,8 @@ function Desk({ saved }: { saved: SavedWork | null }) {
   const [replyDraft, setReplyDraft] = useState<ReplyDraft | null>(saved?.replyDraft == null ? null : { ...EMPTY_REPLY, text: saved.replyDraft });
   const [arrived, setArrived] = useState<string[] | null>(null);
   const [stored, setStored] = useState<{ work: SavedWork; ok: boolean } | null>(null);
+  const [glyphPhase, setGlyphPhase] = useState<GlyphPhase>("hidden");
+  const glyphTimers = useRef<number[]>([]);
 
   const root = useRef<HTMLDivElement>(null);
   const motion = useRef<DeskMotion | null>(null);
@@ -90,7 +98,11 @@ function Desk({ saved }: { saved: SavedWork | null }) {
 
   // ---------- The pen ----------
 
-  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => () => {
+    request.current?.abort();
+    glyphTimers.current.forEach((id) => clearTimeout(id));
+    glyphTimers.current = [];
+  }, []);
   useLayoutEffect(() => { latest.current = result; }, [result]);
 
   useLayoutEffect(() => {
@@ -160,25 +172,62 @@ function Desk({ saved }: { saved: SavedWork | null }) {
     setBlockedText(null);
   }
 
+  function clearGlyphTimers() {
+    glyphTimers.current.forEach((id) => clearTimeout(id));
+    glyphTimers.current = [];
+  }
+
   async function check(message: string) {
     if (!message.trim()) return setError({ text: "Paste your client’s message first.", retry: false });
     if (message.length > MAX_LENGTH) return setError({ text: `Shorten it to ${MAX_LENGTH.toLocaleString("en")} characters or fewer.`, retry: false });
     request.current?.abort();
+    clearGlyphTimers();
     const current = new AbortController();
     request.current = current;
     setError(null);
     setLoading("yes");
-    const slow = setTimeout(() => setLoading("slow"), 6000);
-    const found = await analyze(message, current.signal);
+
+    const reducedMotion = prefersCalm();
+    const fadeInMs = TRANSITION === "glyphs" ? 200 : 150;
+    setGlyphPhase(reducedMotion ? "hold" : "in");
+    if (!reducedMotion) {
+      glyphTimers.current.push(window.setTimeout(() => setGlyphPhase("hold"), fadeInMs));
+    }
+
+    const minWait = reducedMotion
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+        glyphTimers.current.push(window.setTimeout(resolve, MIN_TRANSITION_MS));
+      });
+
+    const slow = window.setTimeout(() => setLoading("slow"), 6000);
+    glyphTimers.current.push(slow);
+
+    const [found] = await Promise.all([analyze(message, current.signal), minWait]);
     clearTimeout(slow);
     if (current.signal.aborted) return;
+
     setLoading("no");
-    if (found.ok) show(found.data, false);
-    else setError({ text: found.message, retry: true });
+    if (!found.ok) {
+      clearGlyphTimers();
+      setGlyphPhase("hidden");
+      setError({ text: found.message, retry: true });
+      return;
+    }
+
+    show(found.data, false);
+    if (reducedMotion) {
+      setGlyphPhase("hidden");
+    } else {
+      setGlyphPhase("out");
+      glyphTimers.current.push(window.setTimeout(() => setGlyphPhase("hidden"), 300));
+    }
   }
 
   function stop() {
     request.current?.abort();
+    clearGlyphTimers();
+    setGlyphPhase("hidden");
     setLoading("no");
   }
 
@@ -301,22 +350,24 @@ function Desk({ saved }: { saved: SavedWork | null }) {
 
   return (
     <div className="app" ref={root} data-view={view}>
-      <header className="top">
-        <h1>BriefReady</h1>
-        <p className="top__notice">
-          {!result ? "See what your client said, what’s vague, and what nobody has decided." : result.isSample ? "Sample results. No AI was used." : ""}
-        </p>
-        {result && (
-          <>
-            <button type="button" className="button" onClick={() => void motion.current?.replay()}>Replay</button>
-            <button type="button" className="button" onClick={startOver} onBlur={() => setConfirmingNew(false)}>{confirmingNew ? "Discard your changes?" : "New request"}</button>
-          </>
-        )}
-      </header>
+      {view !== "paste" && (
+        <header className="top">
+          <h1>BriefReady</h1>
+          <p className="top__notice">
+            {!result ? "See what your client said, what’s vague, and what nobody has decided." : result.isSample ? "Sample results. No AI was used." : ""}
+          </p>
+          {result && (
+            <>
+              <button type="button" className="button" onClick={() => void motion.current?.replay()}>Replay</button>
+              <button type="button" className="button" onClick={startOver} onBlur={() => setConfirmingNew(false)}>{confirmingNew ? "Discard your changes?" : "New request"}</button>
+            </>
+          )}
+        </header>
+      )}
       {isSaved && !stored.ok && <p className="outcome" role="alert">Your work isn’t being saved, because this browser is blocking storage or it’s full. Copy anything you need before you leave.</p>}
 
-      <main className="desk">
-        <div className="desk__letter">
+      <main className="desk" style={view === "paste" ? { display: "flex", justifyContent: "center" } : undefined}>
+        <div className="desk__letter" style={view === "paste" ? { width: "100%", maxWidth: "40rem" } : undefined}>
           {result ? (
             result.letters.map((words, from, { length }) => <Letter key={from} message={words} items={items} onPick={pick} from={from} total={length} />)
           ) : (
@@ -333,114 +384,124 @@ function Desk({ saved }: { saved: SavedWork | null }) {
           <div className="tray" data-tray />
         </div>
 
-        <section aria-labelledby="brief-title">
-          <div className="bar">
-            <h2 id="brief-title" ref={briefTitle} tabIndex={-1}>Brief</h2>
-            {result && (
-              <>
-                <CopyButton text={() => briefFrom(items)} onBlocked={setBlockedText}>Copy brief</CopyButton>
-                <CopyButton text={() => checklistText(items, result.hidden, result.done)} onBlocked={setBlockedText}>Copy checklist</CopyButton>
-              </>
-            )}
-          </div>
-          {view === "paste" && <Guide />}
-          {view === "loading" && (
-            <>
-              <div className="blanks" aria-hidden="true"><span /><span /><span /><span /></div>
-              <button type="button" className="button" onClick={stop}>Stop and edit the message</button>
-            </>
-          )}
-          {result && (
-            <>
-              {undo?.action === "Undo reply" && <UndoNote {...undo} className="outcome" onDone={() => setUndo(null)} />}
-              {blockedText !== null && (
-                <div className="blocked" role="alert">
-                  <label htmlFor="blocked-text">Your browser blocked copying. Copy the text from here instead.</label>
-                  <textarea id="blocked-text" readOnly rows={6} value={blockedText} onFocus={(event) => event.target.select()} />
-                  <button type="button" className="link" onClick={() => setBlockedText(null)}>Close</button>
-                </div>
+        {view !== "paste" && (
+          <>
+            <section aria-labelledby="brief-title">
+              <div className="bar">
+                <h2 id="brief-title" ref={briefTitle} tabIndex={-1}>Brief</h2>
+                {result && (
+                  <>
+                    <CopyButton text={() => briefFrom(items)} onBlocked={setBlockedText}>Copy brief</CopyButton>
+                    <CopyButton text={() => checklistText(items, result.hidden, result.done)} onBlocked={setBlockedText}>Copy checklist</CopyButton>
+                  </>
+                )}
+              </div>
+              {view === "loading" && (
+                <>
+                  <div className="blanks" aria-hidden="true"><span /><span /><span /><span /></div>
+                  <button type="button" className="button" onClick={stop}>Stop and edit the message</button>
+                </>
               )}
-              <p className="progress">{items.filter(isSettled).length} of {items.length} settled{isSaved && stored.ok && <span className="note" data-saved> · Saved</span>}</p>
-              <p className="hint">Click a card to edit, answer or remove it.</p>
-              <ul className="cards">
-                {items.map((item) => (
-                  <BriefCard
-                    key={item.id}
-                    item={item}
-                    selected={selected === item.id}
-                    onPick={() => pick(item.id)}
-                    onShow={() => void motion.current?.pointTo(item.id, true)}
-                    onReword={(words) => change(reword(items, item.id, words))}
-                    onAnswer={(words) => answerItem(item.id, words)}
-                    onRelabel={(status) => change(relabel(items, item.id, status))}
-                    onRemove={() => removeItem(item)}
-                  />
-                ))}
-              </ul>
-              {undo?.action === "Undo" && <UndoNote {...undo} className="note removed" button={undoButton} onDone={() => { setUndo(null); briefTitle.current?.focus(); }} />}
-              {adding ? (
-                <WordingForm start="" label="Something you know, in your words" action="Add to brief" onSave={(words) => { addNew(words, "constraint"); closeAdding(); }} onCancel={closeAdding} />
-              ) : (
-                <button type="button" ref={addButton} className="link add" onClick={() => { setAdding(true); setSelected(null); }}>Add an item</button>
+              {result && (
+                <>
+                  {undo?.action === "Undo reply" && <UndoNote {...undo} className="outcome" onDone={() => setUndo(null)} />}
+                  {blockedText !== null && (
+                    <div className="blocked" role="alert">
+                      <label htmlFor="blocked-text">Your browser blocked copying. Copy the text from here instead.</label>
+                      <textarea id="blocked-text" readOnly rows={6} value={blockedText} onFocus={(event) => event.target.select()} />
+                      <button type="button" className="link" onClick={() => setBlockedText(null)}>Close</button>
+                    </div>
+                  )}
+                  <p className="progress">{items.filter(isSettled).length} of {items.length} settled{isSaved && stored.ok && <span className="note" data-saved> · Saved</span>}</p>
+                  <p className="hint">Click a card to edit, answer or remove it.</p>
+                  <ul className="cards">
+                    {items.map((item) => (
+                      <BriefCard
+                        key={item.id}
+                        item={item}
+                        selected={selected === item.id}
+                        onPick={() => pick(item.id)}
+                        onShow={() => void motion.current?.pointTo(item.id, true)}
+                        onReword={(words) => change(reword(items, item.id, words))}
+                        onAnswer={(words) => answerItem(item.id, words)}
+                        onRelabel={(status) => change(relabel(items, item.id, status))}
+                        onRemove={() => removeItem(item)}
+                      />
+                    ))}
+                  </ul>
+                  {undo?.action === "Undo" && <UndoNote {...undo} className="note removed" button={undoButton} onDone={() => { setUndo(null); briefTitle.current?.focus(); }} />}
+                  {adding ? (
+                    <WordingForm start="" label="Something you know, in your words" action="Add to brief" onSave={(words) => { addNew(words, "constraint"); closeAdding(); }} onCancel={closeAdding} />
+                  ) : (
+                    <button type="button" ref={addButton} className="link add" onClick={() => { setAdding(true); setSelected(null); }}>Add an item</button>
+                  )}
+                  <BlockedGuesses items={result.blocked} />
+                </>
               )}
-              <BlockedGuesses items={result.blocked} />
-            </>
-          )}
-        </section>
+            </section>
 
-        <section className="ask" aria-labelledby="questions-title">
-          <h2 id="questions-title">Questions</h2>
-          {result ? (
-            <>
-              <Questions
-                questions={questions}
-                onPick={pickFromQuestion}
-                answers={answersToShow(result.answered, items)}
-                onAnswer={answerItem}
-                onAskAgain={askItAgain}
-                onCopied={() => motion.current?.gatherQuestions()}
-                onBlocked={setBlockedText}
-              />
-              {replyDraft ? (
-                <ReplyForm
-                  {...replyDraft}
-                  isSample={result.isSample && result.letters.length === 1}
-                  onChange={(words) => setReplyDraft({ ...EMPTY_REPLY, text: words })}
-                  onSend={() => void sendReply()}
-                  onSample={() => addReply(SAMPLE_REPLY, checkSampleReply())}
-                  onStop={stopReply}
-                  onCancel={() => { setReplyDraft(null); requestAnimationFrame(() => replyButton.current?.focus()); }}
-                />
+            <section className="ask" aria-labelledby="questions-title">
+              <h2 id="questions-title">Questions</h2>
+              {result ? (
+                <>
+                  <Questions
+                    questions={questions}
+                    onPick={pickFromQuestion}
+                    answers={answersToShow(result.answered, items)}
+                    onAnswer={answerItem}
+                    onAskAgain={askItAgain}
+                    onCopied={() => motion.current?.gatherQuestions()}
+                    onBlocked={setBlockedText}
+                  />
+                  {replyDraft ? (
+                    <ReplyForm
+                      {...replyDraft}
+                      isSample={result.isSample && result.letters.length === 1}
+                      onChange={(words) => setReplyDraft({ ...EMPTY_REPLY, text: words })}
+                      onSend={() => void sendReply()}
+                      onSample={() => addReply(SAMPLE_REPLY, checkSampleReply())}
+                      onStop={stopReply}
+                      onCancel={() => { setReplyDraft(null); requestAnimationFrame(() => replyButton.current?.focus()); }}
+                    />
+                  ) : (
+                    <button ref={replyButton} type="button" className="button button--wide reply-open" onClick={() => setReplyDraft(EMPTY_REPLY)}>
+                      {result.letters.length > 1 ? "Add another reply" : "Add their reply"}
+                    </button>
+                  )}
+                  <Checklist
+                    key={run}
+                    rows={rows}
+                    details={detailsFrom(items)}
+                    done={result.done}
+                    onToggle={toggle}
+                    onAdd={(words) => addNew(words, "deliverable")}
+                    onRename={(id, words) => change(reword(items, id, words))}
+                    onDelete={deleteRow}
+                  />
+                </>
               ) : (
-                <button ref={replyButton} type="button" className="button button--wide reply-open" onClick={() => setReplyDraft(EMPTY_REPLY)}>
-                  {result.letters.length > 1 ? "Add another reply" : "Add their reply"}
-                </button>
+                <>
+                  <p className="empty">{view === "loading" ? "They’ll be here in a moment." : "What to ask your client, most important first, ready to copy."}</p>
+                  <ol className="questions questions--blank" aria-hidden="true">
+                    {[1, 2, 3].map((rank) => <li key={rank}><span className="slip"><span className="slip__rank">{rank}</span><span className="slip__lines" /></span></li>)}
+                  </ol>
+                </>
               )}
-              <Checklist
-                key={run}
-                rows={rows}
-                details={detailsFrom(items)}
-                done={result.done}
-                onToggle={toggle}
-                onAdd={(words) => addNew(words, "deliverable")}
-                onRename={(id, words) => change(reword(items, id, words))}
-                onDelete={deleteRow}
-              />
-            </>
-          ) : (
-            <>
-              <p className="empty">{view === "loading" ? "They’ll be here in a moment." : "What to ask your client, most important first, ready to copy."}</p>
-              <ol className="questions questions--blank" aria-hidden="true">
-                {[1, 2, 3].map((rank) => <li key={rank}><span className="slip"><span className="slip__rank">{rank}</span><span className="slip__lines" /></span></li>)}
-              </ol>
-            </>
-          )}
-        </section>
+            </section>
+          </>
+        )}
       </main>
       <p className={view === "loading" ? "reading" : "sr-only"} role="status">
         {view === "loading" ? (loading === "slow" ? "Still reading. This can take up to a minute." : "Reading the message…") : ""}
       </p>
       <Pen />
+      {TRANSITION === "ripple" ? (
+        <RippleTransition phase={glyphPhase} slow={loading === "slow"} onStop={stop} />
+      ) : TRANSITION === "rays" ? (
+        <LightTransition phase={glyphPhase} slow={loading === "slow"} onStop={stop} />
+      ) : (
+        <GlyphTransition phase={glyphPhase} slow={loading === "slow"} onStop={stop} />
+      )}
     </div>
   );
 }

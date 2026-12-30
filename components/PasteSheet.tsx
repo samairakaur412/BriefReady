@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, type FormEvent } from "react";
+import { EncryptedText } from "@/components/ui/encrypted-text";
 
 /** The same limit as the API. */
 export const MAX_LENGTH = 5000;
@@ -34,6 +35,32 @@ export function PasteSheet({ text, error, retry, busy, onChange, onCheck, onSamp
 
   return (
     <form className="sheet" onSubmit={submit} noValidate>
+      <header className="landing-header" style={{ marginBottom: "1.25rem", textAlign: "center" }}>
+        <h1
+          style={{
+            fontSize: "4rem",
+            fontWeight: 700,
+            margin: 0,
+          }}
+        >
+          <EncryptedText
+            text="BriefReady"
+            revealDelayMs={100}
+            flipDelayMs={50}
+            encryptedClassName="opacity-45"
+            revealedClassName="opacity-100"
+          />
+        </h1>
+        <p style={{ margin: "0.35rem 0 0", opacity: 0.8 }}>
+          <EncryptedText
+            text="Turn messy client messages into a clear project brief, ranked follow-up questions, and an actionable deliverables checklist."
+            revealDelayMs={17}
+            flipDelayMs={50}
+            encryptedClassName="opacity-45"
+            revealedClassName="opacity-100"
+          />
+        </p>
+      </header>
       <label className="sheet__title" htmlFor={`${id}-text`}>Paste your client’s message</label>
       <textarea
         id={`${id}-text`}
@@ -46,9 +73,10 @@ export function PasteSheet({ text, error, retry, busy, onChange, onCheck, onSamp
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) submit(event);
         }}
         placeholder="An email, a text, a voice note you typed up. However messy it is."
-        aria-describedby={`${id}-privacy${error ? ` ${id}-error` : ""}${showCount ? ` ${id}-count` : ""}`}
+        aria-describedby={`${error ? `${id}-error` : ""}${showCount ? ` ${id}-count` : ""}`.trim() || undefined}
         aria-invalid={error !== null || over > 0}
-        rows={7}
+        rows={4}
+        style={{ minHeight: "6rem", height: "6rem" }}
       />
       {showCount && (
         <p className="note" id={`${id}-count`} data-over={over > 0 || undefined}>
@@ -56,13 +84,6 @@ export function PasteSheet({ text, error, retry, busy, onChange, onCheck, onSamp
         </p>
       )}
       {error && <p className="error" id={`${id}-error`} role="alert">{error}</p>}
-      <div className="privacy" id={`${id}-privacy`}>
-        <strong>Before you check it</strong>
-        <p>
-          Your text is sent to Google’s Gemini to be read. Google may use it to improve its products, and people there may see it.
-          Take out names and anything private first. BriefReady doesn’t keep a copy after you close this tab.
-        </p>
-      </div>
       <div className="row">
         <button type="submit" className="button button--main" disabled={busy}>{retry ? "Try again" : "Check this message"}</button>
         <button type="button" className="button" disabled={busy} onClick={onSample}>Try a sample</button>

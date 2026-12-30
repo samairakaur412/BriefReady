@@ -270,3 +270,194 @@ h2, .sheet__title { font-size: 21px; font-weight: 700; line-height: 1.3; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Full-screen GlyphMatrix transition overlay */
+.glyph-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: var(--desk);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  opacity: 1;
+  transition: opacity 200ms ease-out;
+}
+
+.glyph-overlay[data-phase="in"] {
+  animation: glyph-fade-in 200ms ease-out forwards;
+}
+
+.glyph-overlay[data-phase="out"] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms ease-in;
+}
+
+.glyph-overlay__canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.glyph-overlay__panel {
+  position: relative;
+  z-index: 1;
+  background: var(--paper);
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.12));
+  border-radius: 0.75rem;
+  padding: 1.25rem 1.5rem;
+  max-width: 24rem;
+  width: 100%;
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+}
+
+.glyph-overlay__status {
+  margin: 0 0 1rem;
+}
+
+@keyframes glyph-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glyph-overlay,
+  .glyph-overlay[data-phase="in"],
+  .glyph-overlay[data-phase="out"] {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* Full-screen LightRays transition overlay */
+.rays-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: var(--desk);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  opacity: 1;
+  transition: opacity 150ms ease-out;
+}
+
+.rays-overlay[data-phase="in"] {
+  animation: rays-fade-in 150ms ease-out forwards;
+}
+
+.rays-overlay[data-phase="out"] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms ease-in;
+}
+
+.rays-overlay__panel {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  max-width: 24rem;
+  width: 100%;
+}
+
+.rays-overlay__status {
+  margin: 0 0 1rem;
+}
+
+@keyframes rays-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rays-overlay,
+  .rays-overlay[data-phase="in"],
+  .rays-overlay[data-phase="out"] {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* Magic UI Ripple animation + full-screen transition overlay */
+@theme inline {
+  --animate-ripple: ripple var(--duration, 2s) ease calc(var(--i, 0) * 0.06s) infinite;
+}
+
+@keyframes ripple {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+}
+
+.ripple-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: var(--desk);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  opacity: 1;
+  transition: opacity 150ms ease-out;
+}
+
+.ripple-overlay[data-phase="in"] {
+  animation: ripple-fade-in 150ms ease-out forwards;
+}
+
+.ripple-overlay[data-phase="out"] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms ease-in;
+}
+
+.ripple-overlay__panel {
+  position: relative;
+  z-index: 1;
+  background: var(--paper);
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.12));
+  border-radius: 0.75rem;
+  padding: 1.25rem 1.5rem;
+  max-width: 24rem;
+  width: 100%;
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+}
+
+.ripple-overlay__status {
+  margin: 0 0 1rem;
+}
+
+@keyframes ripple-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ripple-overlay,
+  .ripple-overlay[data-phase="in"],
+  .ripple-overlay[data-phase="out"] {
+    animation: none;
+    transition: none;
+  }
+}
