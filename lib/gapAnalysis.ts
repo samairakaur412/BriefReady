@@ -127,8 +127,11 @@ export function analyzeGaps(request: string, candidates: Candidate[], names: rea
 
   // "I can pay 5k" is a budget even without the word budget
   const hasBudget = items.some((i) => i.category === "budget" && i.status !== "blocked");
+  // "jaldi" is about the date even though our English list does not know it
+  const hasDate = items.some((i) => i.category === "date" && i.status !== "blocked");
   for (const missing of findMissing(text)) {
     if (missing.claim === "Budget" && hasBudget) continue;
+    if (missing.claim === "Launch date" && hasDate) continue;
     items.push({ id: `item-${items.length + 1}`, ...missing });
   }
 
