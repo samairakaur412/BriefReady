@@ -1,7 +1,7 @@
 import type { EditableItem } from "@/lib/edits";
 import { summaryText } from "@/lib/summary";
 
-/** The whole request in two or three sentences, next to the checklist. */
+/** The whole request in two or three sentences, below the checklist. */
 export function Summary({ items }: { items: EditableItem[] }) {
   return (
     <section className="summary" aria-labelledby="summary-title">

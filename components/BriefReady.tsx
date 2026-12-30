@@ -11,6 +11,7 @@ import { itemsInOrder, questionsToShow } from "@/lib/screen";
 import { loadWork, saveWork, type SavedWork } from "@/lib/storage";
 import { Pen } from "./art";
 import { BlockedGuesses } from "./BlockedGuesses";
+import { BlockedText } from "./BlockedText";
 import { BriefCard } from "./BriefCard";
 import { Checklist } from "./Checklist";
 import { CopyButton } from "./CopyButton";
@@ -66,7 +67,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
   const [adding, setAdding] = useState(false);
   const [confirmingNew, setConfirmingNew] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const [blockedText, setBlockedText] = useState<string | null>(null);
+  const [blockedText, setBlockedText] = useState<{ from: "brief" | "questions" | "checklist"; text: string } | null>(null);
   const [replyDraft, setReplyDraft] = useState<ReplyDraft | null>(saved?.replyDraft == null ? null : { ...EMPTY_REPLY, text: saved.replyDraft });
   const [arrived, setArrived] = useState<string[] | null>(null);
   const [stored, setStored] = useState<{ work: SavedWork; ok: boolean } | null>(null);
@@ -365,6 +366,8 @@ function Desk({ saved }: { saved: SavedWork | null }) {
     requestAnimationFrame(() => root.current?.querySelector(`[data-item="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }));
   }
 
+  const blockedFrom = (from: "brief" | "questions" | "checklist") =>
+    blockedText?.from === from && <BlockedText text={blockedText.text} onClose={() => setBlockedText(null)} />;
   const isSaved = stored?.work === work && (result !== null || text !== "");
 
   return (
@@ -401,24 +404,15 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                 onSample={() => show(SAMPLE, true)}
               />
             )}
-            <div className="tray" data-tray />
+            {result && <div className="tray" data-tray />}
           </div>
 
           {result && (
             <section aria-labelledby="brief-title">
               <div className="bar">
                 <h2 id="brief-title" ref={briefTitle} tabIndex={-1}>Brief</h2>
-                <CopyButton text={() => briefFrom(items)} onBlocked={setBlockedText}>Copy brief</CopyButton>
-                <CopyButton text={() => checklistText(items, result.hidden, result.done)} onBlocked={setBlockedText}>Copy checklist</CopyButton>
               </div>
               {undo?.action === "Undo reply" && <UndoNote {...undo} className="outcome" onDone={() => setUndo(null)} />}
-              {blockedText !== null && (
-                <div className="blocked" role="alert">
-                  <label htmlFor="blocked-text">Your browser blocked copying. Copy the text from here instead.</label>
-                  <textarea id="blocked-text" readOnly autoFocus rows={6} value={blockedText} onFocus={(event) => event.target.select()} />
-                  <button type="button" className="link" onClick={() => setBlockedText(null)}>Close</button>
-                </div>
-              )}
               <p className="progress">{items.filter(isSettled).length} of {items.length} settled{isSaved && stored.ok && <span className="note" data-saved> · Saved</span>}</p>
               <p className="hint">Click a card to edit, answer or remove it.</p>
               <ul className="cards">
@@ -442,6 +436,10 @@ function Desk({ saved }: { saved: SavedWork | null }) {
               ) : (
                 <button type="button" ref={addButton} className="link add" onClick={() => { setAdding(true); setSelected(null); }}>Add an item</button>
               )}
+              <div className="copy-row">
+                <CopyButton text={() => briefFrom(items)} onBlocked={(copy) => setBlockedText({ from: "brief", text: copy })}>Copy brief</CopyButton>
+              </div>
+              {blockedFrom("brief")}
               <BlockedGuesses items={result.blocked} />
             </section>
           )}
@@ -458,8 +456,9 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                 onAnswer={answerItem}
                 onAskAgain={askItAgain}
                 onCopied={() => motion.current?.gatherQuestions()}
-                onBlocked={setBlockedText}
+                onBlocked={(copy) => setBlockedText({ from: "questions", text: copy })}
               />
+              {blockedFrom("questions")}
               {replyDraft ? (
                 <ReplyForm
                   {...replyDraft}
@@ -477,7 +476,6 @@ function Desk({ saved }: { saved: SavedWork | null }) {
               )}
             </CrumpledPaper>
             <div>
-              <Summary items={items} />
               <Checklist
                 key={run}
                 rows={rows}
@@ -487,7 +485,13 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                 onAdd={(words) => addNew(words, "deliverable")}
                 onRename={(id, words) => change(reword(items, id, words))}
                 onDelete={deleteRow}
-              />
+              >
+                <div className="copy-row">
+                  <CopyButton text={() => checklistText(items, result.hidden, result.done)} onBlocked={(copy) => setBlockedText({ from: "checklist", text: copy })}>Copy checklist</CopyButton>
+                </div>
+                {blockedFrom("checklist")}
+              </Checklist>
+              <Summary items={items} />
             </div>
           </div>
         )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { Detail, Row } from "@/lib/edits";
 import { WordingForm } from "./WordingForm";
 
@@ -13,11 +13,13 @@ type Props = {
   onRename: (id: string, text: string) => void;
   /** Returns how to undo it. */
   onDelete: (row: Row) => () => void;
+  /** Goes at the bottom of the sheet. */
+  children?: ReactNode;
 };
 
 const ADDING = "new";
 
-export function Checklist({ rows, details, done, onToggle, onAdd, onRename, onDelete }: Props) {
+export function Checklist({ rows, details, done, onToggle, onAdd, onRename, onDelete, children }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [removed, setRemoved] = useState<{ text: string; undo: () => void } | null>(null);
   const count = useRef<HTMLParagraphElement>(null);
@@ -72,6 +74,7 @@ export function Checklist({ rows, details, done, onToggle, onAdd, onRename, onDe
           <div key={title}><dt>{title}</dt><dd className={value === null ? "tbc" : undefined}>{value ?? "TBC"}</dd></div>
         ))}
       </dl>
+      {children}
     </section>
   );
 }
