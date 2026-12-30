@@ -1,3 +1,4 @@
+import { settle } from "./conflicts";
 import type { Candidate, Item } from "./schema";
 import { hideNames } from "./names";
 import { verifyCandidate } from "./verifier";
@@ -135,7 +136,8 @@ export function analyzeGaps(request: string, candidates: Candidate[], names: rea
     items.push({ id: `item-${items.length + 1}`, ...missing });
   }
 
-  const only = (status: Item["status"]) => items.filter((i) => i.status === status);
+  const settled = settle(items);
+  const only = (status: Item["status"]) => settled.filter((i) => i.status === status);
   return {
     confirmed: only("confirmed"),
     unclear: only("unclear"),

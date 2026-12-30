@@ -228,6 +228,15 @@ h2, .sheet__title { font-size: 21px; font-weight: 700; line-height: 1.3; }
 
 .app > .outcome { margin: 0 32px 14px; }
 
+/* What we understood */
+.summary { margin: 0 32px 18px; padding: 16px 20px; background: var(--paper); border-radius: 3px; box-shadow: 0 1px 0 var(--edge), 0 10px 20px -14px rgba(var(--shadow), 0.4); }
+.summary h2 { min-height: 0; margin: 0 0 8px; font-size: 20px; font-weight: 700; }
+.summary dl { margin: 0; }
+.summary dl > div { display: flex; gap: 4px 14px; padding: 3px 0; }
+.summary dt { flex: none; width: 132px; color: var(--soft); }
+.summary dd { margin: 0; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+@media (max-width: 1000px) { .summary { margin: 0 18px 16px; } .summary dl > div { flex-wrap: wrap; } .summary dt { width: 100%; } }
+
 /* Replies */
 .sheet--reply { margin-top: 26px; rotate: 0.8deg; }
 .sheet--reply::before { left: 20%; rotate: -3deg; }

@@ -1,5 +1,6 @@
 import { buildBrief } from "./briefGenerator";
 import { buildChecklist } from "./checklist";
+import { choose, isConflict, kindOf, settle } from "./conflicts";
 import { analyzeGaps } from "./gapAnalysis";
 import { buildQuestions } from "./questionnaire";
 import type { AnalyzeResponse, Item, Status } from "./schema";
@@ -45,7 +46,9 @@ export function answer(items: EditableItem[], id: string, text: string): Editabl
 }
 
 export function relabel(items: EditableItem[], id: string, status: "confirmed" | "unclear"): EditableItem[] {
-  return replace(items, id, (item) => (item.status === status ? item : { ...item, status, labelByUser: true, reason: "Label set by you." }));
+  const chosen = items.find((item) => item.id === id);
+  const left = chosen && status === "confirmed" ? choose(items, chosen) : items;
+  return replace(left, id, (item) => (item.status === status ? item : { ...item, status, labelByUser: true, reason: "Label set by you." }));
 }
 
 export function add(items: EditableItem[], id: string, text: string, category: Item["category"]): EditableItem[] {
@@ -78,17 +81,22 @@ export function applyReply(items: EditableItem[], reply: AnalyzeResponse, from: 
   const cleared = (item: EditableItem) => {
     if (item.byUser || item.labelByUser) return false;
     if (item.status === "missing") return fresh.some((other) => covers(item.claim, other));
+    // A new date or budget answers "ASAP" and an earlier disagreement
+    const kind = kindOf(item);
+    if (kind && item.status === "unclear") return fresh.some((other) => other.status === "confirmed" && kindOf(other) === kind);
     return item.status === "unclear" && ["date", "budget", "style"].includes(item.category) &&
       fresh.some((other) => other.status === "confirmed" && other.category === item.category);
   };
   const kept = items.filter((item) => !cleared(item));
   const gaps = only(kept, "missing");
+  const next = settle([...kept.filter((item) => !gaps.includes(item)), ...fresh, ...gaps]);
+  const agreed = (id: string) => next.some((item) => item.id === id && !isConflict(item));
   const answered: Answered[] = items.filter((item) => !kept.includes(item)).flatMap((before) => {
-    const by = fresh.find((item) => (before.status === "missing" ? covers(before.claim, item) : item.status === "confirmed" && item.category === before.category));
+    const by = fresh.find((item) => (before.status === "missing" ? covers(before.claim, item) : item.status === "confirmed" && (kindOf(before) ? kindOf(item) === kindOf(before) : item.category === before.category)));
     const question = asked(before.id);
-    return by && question ? [{ question, before, itemId: by.id }] : [];
+    return by && question && agreed(by.id) ? [{ question, before, itemId: by.id }] : [];
   });
-  return { items: [...kept.filter((item) => !gaps.includes(item)), ...fresh, ...gaps], changed: fresh.map(({ id }) => id), answered };
+  return { items: next, changed: fresh.map(({ id }) => id), answered };
 }
 
 export function replyText(found: number, answered: number): string {
@@ -153,9 +161,13 @@ export type Detail = { title: string; value: string | null };
 
 export function detailsFrom(items: EditableItem[]): Detail[] {
   return DETAILS.flatMap(([title, decision]): Detail[] => {
+    const kind = decision === "Launch date" ? "date" : decision === "Budget" ? "budget" : null;
+    // Two answers that disagree: neither goes in until someone chooses
+    if (kind && items.some((item) => isConflict(item) && kindOf(item) === kind)) return [{ title, value: null }];
     const yours = items.find((item) => item.decision === decision);
     if (yours) return [{ title, value: yours.claim.replace(`${decision}: `, "") }];
-    const said = items.find((item) => item.status === "confirmed" && covers(decision, item));
+    const said = items.find((item) => kind && item.status === "confirmed" && kindOf(item) === kind) ??
+      items.find((item) => item.status === "confirmed" && covers(decision, item));
     if (said) return [{ title, value: said.claim }];
     // Only websites need a list of pages.
     if (title === "Pages" && !items.some((item) => item.claim === decision)) return [];
