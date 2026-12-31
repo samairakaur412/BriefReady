@@ -142,3 +142,104 @@ describe("deadline wording variants", () => {
     expect(resolveDate("2 weeks after approval", "2 weeks after approval", start)).toBeNull();
   });
 });
+
+describe("false rejection fixes in resolveDate", () => {
+  it("does not reject valid deadlines when unrelated words appear elsewhere in the sentence", () => {
+    const start = "2026-12-31";
+    expect(resolveDate("in 2 weeks", "I need a website about dogs, deadline in 2 weeks", start)).toBe("2027-01-14");
+    expect(resolveDate("in 2 weeks", "a logo from you, deadline in 2 weeks", start)).toBe("2027-01-14");
+    expect(resolveDate("in 2 weeks", "3-4 posters, deadline in 2 weeks", start)).toBe("2027-01-14");
+    expect(resolveDate("in 2 weeks", "deadline in 2 weeks. Talk soon!", start)).toBe("2027-01-14");
+  });
+
+  it("still rejects ambiguous or event-relative phrases directly touching the date", () => {
+    const start = "2026-12-31";
+    expect(resolveDate("about 2 weeks", "about 2 weeks", start)).toBeNull();
+    expect(resolveDate("maybe in 2 weeks", "maybe in 2 weeks", start)).toBeNull();
+    expect(resolveDate("2-3 weeks", "2-3 weeks", start)).toBeNull();
+    expect(resolveDate("2 weeks after approval", "2 weeks after approval", start)).toBeNull();
+    expect(resolveDate("2 weeks of support", "2 weeks of support", start)).toBeNull();
+  });
+});
+
+describe("findDeadlinePhrase and pickDeadline", () => {
+  it("only suggests today/tomorrow after deadline cue words", async () => {
+    const { findDeadlinePhrase } = await import("./dates");
+    expect(findDeadlinePhrase("I saw your page today")).toBeNull();
+    expect(findDeadlinePhrase("need it today")).toBe("today");
+    expect(findDeadlinePhrase("due tomorrow")).toBe("tomorrow");
+  });
+
+  it("removes unclear date items like ASAP when pickDeadline is called", async () => {
+    const { pickDeadline } = await import("./edits");
+    const asap = verifyCandidate(
+      "Need a logo ASAP.",
+      { category: "date", claim: "ASAP", quote: "ASAP", vague: true },
+      "d1",
+    );
+    const updated = pickDeadline([asap], "14 January 2027");
+    expect(updated.filter((i) => i.status === "unclear")).toHaveLength(0);
+    expect(updated).toHaveLength(1);
+    expect(updated[0].claim).toBe("Launch date: 14 January 2027");
+  });
+});
+
+describe("within and upper-bound deadline phrases", () => {
+  it("resolves upper-bound phrases to the last possible day from 2026-12-31", async () => {
+    const { findDeadlinePhrase } = await import("./dates");
+    const start = "2026-12-31";
+    const twoWeeks = [
+      "within the next 2 weeks",
+      "within next 2 weeks",
+      "in the next 2 weeks",
+      "over the next 2 weeks",
+      "in under 2 weeks",
+      "in less than 2 weeks",
+      "2 weeks max",
+      "maximum 2 weeks",
+      "at most 2 weeks",
+      "2 weeks at most",
+      "no more than 2 weeks",
+      "within a fortnight",
+    ];
+    for (const phrase of twoWeeks) {
+      expect(resolveDate(phrase, phrase, start)).toBe("2027-01-14");
+    }
+
+    expect(resolveDate("within this month", "within this month", start)).toBe("2026-12-31");
+    expect(resolveDate("by the end of the month", "by the end of the month", start)).toBe("2026-12-31");
+    expect(resolveDate("within this week", "within this week", start)).toBe("2027-01-03");
+    expect(resolveDate("within 48 hours", "within 48 hours", start)).toBe("2027-01-02");
+
+    const nullCases = [
+      "next week",
+      "next month",
+      "next Friday",
+      "about 2 weeks",
+      "2-3 weeks",
+      "a couple of weeks",
+      "2 weeks after approval",
+      "within 2 weeks of approval",
+    ];
+    for (const phrase of nullCases) {
+      expect(resolveDate(phrase, phrase, start)).toBeNull();
+    }
+    expect(findDeadlinePhrase("within 2 weeks of approval")).toBeNull();
+  });
+
+  it("treats a single date item as project deadline when there is at most one deliverable, but not when there are two", async () => {
+    const { projectDeadline } = await import("./edits");
+    const oneDeliverable = [
+      verifyCandidate("I need the logo done within 2 weeks", { category: "deliverable", claim: "Logo", quote: "logo", vague: false }, "d1"),
+      verifyCandidate("I need the logo done within 2 weeks", { category: "date", claim: "Logo within 2 weeks", quote: "within 2 weeks", vague: true }, "d2"),
+    ];
+    expect(projectDeadline(oneDeliverable).primary?.id).toBe("d2");
+
+    const twoDeliverables = [
+      verifyCandidate("website and logo. Send the logo in 1 week", { category: "deliverable", claim: "Website", quote: "website", vague: false }, "d1"),
+      verifyCandidate("website and logo. Send the logo in 1 week", { category: "deliverable", claim: "Logo", quote: "logo", vague: false }, "d2"),
+      verifyCandidate("website and logo. Send the logo in 1 week", { category: "date", claim: "Send the logo in 1 week", quote: "in 1 week", vague: true }, "d3"),
+    ];
+    expect(projectDeadline(twoDeliverables).primary).toBeUndefined();
+  });
+});

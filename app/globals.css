@@ -571,6 +571,28 @@ h2, .sheet__title { font-size: 21px; font-weight: 700; line-height: 1.3; }
 
 .details__pick {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
+}
+
+.details__pick .button {
+  flex: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .details > div.details__deadline {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .details__inputs,
+  .details__field,
+  .details__pick {
+    max-width: 100%;
+  }
+  .details__inputs input[type="date"] {
+    max-width: 100%;
+  }
 }
