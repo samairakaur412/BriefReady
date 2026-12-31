@@ -165,7 +165,7 @@ export function analyzeGaps(request: string, candidates: Candidate[], names: rea
   for (const item of items) {
     if (item.category === "constraint" && item.quote && /^\W*(?:in|within|by)\b/i.test(item.quote) && resolveDate(item.quote, item.quote, localTodayISO())) item.category = "date";
   }
-  markParts(request, items, candidates);
+  const allDated = markParts(request, items, candidates);
 
   // Our own word list runs even if the AI forgot a vague word.
   // Each word is asked about once, however often the client repeats it.
@@ -200,7 +200,7 @@ export function analyzeGaps(request: string, candidates: Candidate[], names: rea
   }
   for (const missing of findMissing(whole)) {
     if (missing.claim === "Budget" && hasBudget) continue;
-    if (missing.claim === "Launch date" && hasDate) continue;
+    if (missing.claim === "Launch date" && (hasDate || allDated)) continue;
     if (items.some((i) => i.settles === missing.claim && i.status !== "blocked")) continue;
     items.push({ id: `item-${items.length + 1}`, ...missing });
   }

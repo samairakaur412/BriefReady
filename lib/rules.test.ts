@@ -116,3 +116,27 @@ describe("a date for one part is not the deadline of the project", () => {
     expect(absoluteDate("march 5", today)).toBe("2027-03-05");
   });
 });
+
+describe("every date is worked out, and each thing gets its own", () => {
+  const today = "2026-12-31";
+  test.each<[string, string, string[]]>([
+    ["I need a logo within 2 weeks", "By 14 January 2027 (within 2 weeks)", []],
+    ["need a website within one week", "By 7 January 2027 (within one week)", []],
+    ["a website about cakes with a few pages in 2 weeks", "By 14 January 2027 (in 2 weeks)", []],
+    ["I need a website for my shop. Logo in 1 week", "TBC", ["Logo deadline: By 7 January 2027 (in 1 week)"]],
+    ["I need the project in 1 month and the logo in 1 week", "By 31 January 2027 (in 1 month)", ["Logo deadline: By 7 January 2027 (in 1 week)"]],
+    ["project in 2 months, website in 1 month and logo in 1 week", "By 28 February 2027 (in 2 months)", ["Website deadline: By 31 January 2027 (in 1 month)", "Logo deadline: By 7 January 2027 (in 1 week)"]],
+    ["website in 3 weeks, logo in 1 week and poster in 5 days", "By 21 January 2027 (in 3 weeks)", ["Logo deadline: By 7 January 2027 (in 1 week)", "Poster deadline: By 5 January 2027 (in 5 days)"]],
+    ["Need an app by 20 march. The logo should be ready in 1 week. Posters by 15 feb.", "By 20 March 2027 (by 20 march)", ["Logo deadline: By 7 January 2027 (in 1 week)", "Posters deadline: By 15 February 2027 (by 15 feb)"]],
+    ["video in 10 days, logo by friday", "By 10 January 2027", ["Video deadline: By 10 January 2027 (in 10 days)", "Logo deadline: By 1 January 2027 (by friday)"]],
+    ["website and logo, logo by next week", "TBC", ["Logo deadline: TBC (by next week)"]],
+    ["I need a logo by next week", "TBC", []],
+    ["I need a website, I think in 2 weeks", "TBC", []],
+  ])("%s", (message, whole, parts) => {
+    const list = read(message);
+    const lines = checklistText(list, [], [], deadlineFrom(list, [message], [today]), partDeadlines(list, [message], [today])).split("\n");
+    expect(lines).toContain(`Deadline: ${whole}`);
+    expect(lines.filter((line) => / deadline: /.test(line))).toEqual(parts);
+    if (whole === "TBC") expect(questionsToShow(list).some(({ text }) => /date|When do you need/.test(text))).toBe(true);
+  });
+});

@@ -1,4 +1,5 @@
 import type { Candidate, Item } from "./schema";
+import { isExactDate } from "./dates";
 import { DATE_WORDS } from "./dateWords";
 
 /**
@@ -26,7 +27,7 @@ function sentenceAround(text: string, start: number, end: number): [number, numb
   return [from, text.length];
 }
 
-export function markParts(message: string, items: Item[], candidates: readonly Candidate[] = []) {
+export function markParts(message: string, items: Item[], candidates: readonly Candidate[] = []): boolean {
   const live = items.filter((item) => item.status !== "blocked" && item.quote);
   const things: Thing[] = live
     .filter(({ category }) => category === "deliverable" || category === "feature")
@@ -38,7 +39,7 @@ export function markParts(message: string, items: Item[], candidates: readonly C
   const dates = items
     .filter((item) => item.category === "date" && item.status !== "blocked" && item.evidenceStart !== undefined)
     .sort((a, b) => a.evidenceStart! - b.evidenceStart!);
-  for (const [i, item] of dates.entries()) {
+  const found = dates.map((item, i) => {
     const [from, to] = sentenceAround(message, item.evidenceStart!, item.evidenceEnd!);
     // Another date in the same sentence belongs to something else
     const start = Math.max(from, dates[i - 1]?.evidenceEnd ?? 0);
@@ -46,25 +47,41 @@ export function markParts(message: string, items: Item[], candidates: readonly C
     const near = (a: number, b: number) =>
       things.filter(({ name, start: s, end: e }) =>
         (s < b && e > a) || (name.split(" ").length <= 3 && new RegExp(`\\b${escape(name)}\\b`, "i").test(message.slice(a, b))));
-    const before = near(start, item.evidenceEnd!);
-    const about = before.length > 0 ? before : near(item.evidenceEnd!, end);
-    const said = message.slice(start, Math.max(item.evidenceEnd!, before.length > 0 ? 0 : end));
+    // "Website and logo, logo by friday": a thing named again next to the date is the one it is for
+    const last = Math.max(start, ...[...message.slice(start, item.evidenceStart!).matchAll(/,|\b(?:and|but)\b/gi)].map((m) => start + m.index + m[0].length));
+    const again = near(last, item.evidenceEnd!).filter(({ name }) => new RegExp(`\\b${escape(name)}\\b`, "i").test(message.slice(from, last)));
+    const before = again.length > 0 ? again : near(start, item.evidenceEnd!);
+    const saidBefore = message.slice(start, item.evidenceEnd!);
+    // "The project in 1 month and the logo in 1 week": the words before the date win
+    const about = before.length > 0 || WHOLE.test(saidBefore) ? before : near(item.evidenceEnd!, end);
+    const said = before.length > 0 ? saidBefore : message.slice(start, end);
     let names = [...new Set(about.map(({ name }) => name))];
-
-    if (names.length === 0) {
+    if (names.length === 0 && !WHOLE.test(saidBefore)) {
       // The words alone don't say it, but the AI may know from the rest of the message
-      const part = candidates.find(({ quote, claim }) => quote === item.quote && claim === item.claim)?.part?.trim() ?? "";
+      const part = candidates.find(({ quote, part }) => part && quote === item.quote)?.part?.trim() ?? "";
       const thing = part && things.find(({ name }) => name.toLowerCase() === nameOf(part).toLowerCase());
       if (thing) names = [thing.name];
     }
-    const others = things.filter(({ name }) => !names.includes(name));
-    if (names.length === 0 || names.some((name) => MAIN.test(name)) || others.length === 0 || WHOLE.test(said)) continue;
+    return { item, names, whole: WHOLE.test(said), start };
+  });
+
+  const projectHasDate = found.some(({ names, whole }) => names.length === 0 && whole);
+  for (const { item, names, whole, start } of found) {
+    if (names.length === 0 || whole) continue;
+    // The website's date is the project's date, unless the project has one of its own
+    if (names.some((name) => MAIN.test(name)) && !projectHasDate) continue;
+    const elsewhere = message.slice(0, start) + message.slice(item.evidenceEnd!);
+    if (things.every(({ name }) => names.includes(name)) && !projectHasDate && !/\bproject\b/i.test(elsewhere)) continue;
 
     item.part = names.join(" and ");
     delete item.settles;
     const words = (item.quote ?? item.claim).replace(/\s+/g, " ").trim();
     if (!names.every((name) => item.claim.toLowerCase().includes(name.toLowerCase()))) item.claim = `${item.part} ${words}`;
   }
+
+  // Everything has its own date, so nothing is left to ask: the last one is when the job is done
+  const dated = new Set(found.flatMap(({ item, names }) => (item.part ? names : [])));
+  return things.length > 1 && things.every(({ name }) => dated.has(name));
 }
 
 /** When a date is inside the quote of a thing to make, it still needs its own place in the brief. */
@@ -75,8 +92,8 @@ function addDatesInsideThings(message: string, items: Item[], things: Thing[]) {
       const covered = items.some((item) => item.category === "date" && item.evidenceStart !== undefined && item.evidenceStart < at + m[0].length && item.evidenceEnd! > at);
       if (covered) continue;
       items.push({
-        id: `item-${items.length + 1}`, category: "date", claim: m[0].replace(/\s+/g, " "), status: "confirmed",
-        reason: "Found in the client's exact words.", quote: m[0], evidenceStart: at, evidenceEnd: at + m[0].length,
+        id: `item-${items.length + 1}`, category: "date", claim: m[0].replace(/\s+/g, " "),
+        ...(isExactDate(m[0], m[0]) ? { status: "confirmed", reason: "Found in the client's exact words." } : { status: "unclear", reason: "This is not an exact date." }), quote: m[0], evidenceStart: at, evidenceEnd: at + m[0].length,
       });
     }
   }

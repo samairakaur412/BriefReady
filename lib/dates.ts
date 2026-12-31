@@ -99,17 +99,26 @@ function parseCount(raw: string): number | null {
   return null;
 }
 
-const REJECT_PATTERNS = [
+/** The date words themselves are not exact. */
+const NOT_EXACT = [
   /\basap\b/i,
   /\bsoon\b/i,
   /\bnext\s+(?:week|month|year|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i,
   /\ba\s+few\b/i,
   /\bseveral\b/i,
   /\b(?:about|around|roughly|approximately|maybe|perhaps|possibly)\b/i,
-  /\bworking\s+days?\b/i,
-  /\bbusiness\s+days?\b/i,
-  /\d+\s*[-–—to]+\s*\d+/i,
-  /\b(?:after|following|from)\s+(?!now\b|today\b)[a-z]/i,
+  /\d+\s*(?:-|–|—|to)\s*\d+/i,
+];
+
+/**
+ * Words around the date that change it. They must stand right next to it, so "a website about cakes
+ * in 2 weeks" and "a few pages within 1 week" still get their date.
+ */
+const CHANGED_BY = [
+  /\b(?:about|around|roughly|approximately|maybe|perhaps|possibly)\s+(?:in\s+|within\s+)?(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+(?:day|week|month)/i,
+  /\b(?:\d+|one|two|three|four|five|six)\s*(?:-|–|—|to|or)\s*(?:\d+|two|three|four|five|six|seven)\s+(?:day|week|month)/i,
+  /\b(?:working|business)\s+days?\b/i,
+  /\b(?:day|week|month)s?\s+(?:after|following|from)\s+(?!now\b|today\b)[a-z]/i,
   /\b(?:day|week|month)s?\s+of\b/i,
 ];
 
@@ -134,9 +143,7 @@ export function resolveDate(
   if (/\bday\s+after\s+tomorrow\b/i.test(w)) return toISODate(addDays(start, 2));
 
   // Reject if either the wording or surrounding sentence contains disqualifying qualifiers or event-relative phrasing.
-  for (const pattern of REJECT_PATTERNS) {
-    if (pattern.test(w) || pattern.test(s)) return null;
-  }
+  if ([...NOT_EXACT, ...CHANGED_BY].some((pattern) => pattern.test(w)) || CHANGED_BY.some((pattern) => pattern.test(s))) return null;
 
   const lower = w.toLowerCase();
 
@@ -191,6 +198,10 @@ export function absoluteDate(text: string, sentOn: string): string | null {
   const date = !year && written < sentOn ? iso(Number(sentOn.slice(0, 4)) + 1) : written;
   return parseISODate(date) ? date : null;
 }
+
+/** Can these words be put on a calendar? "By next week" and "in March" can't, so the client is asked. */
+export const isExactDate = (words: string, around: string, today: string = localTodayISO()): boolean =>
+  resolveDate(words, around, today) !== null || absoluteDate(words, today) !== null;
 
 /** "two weeks from now" becomes "14 January 2027 (two weeks from now)". A real date stays as it is. */
 export function withDate(words: string, today: string = localTodayISO()): string {

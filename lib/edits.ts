@@ -243,7 +243,15 @@ export function deadlineFrom(items: EditableItem[], letters: readonly string[], 
   const letter = item?.from ?? 0;
   const sentOn = letterDates?.[letter] ?? localTodayISO();
   const quote = item?.quote ?? "";
-  const resolvedISO = item && !item.byUser ? countedDate(item, letters, sentOn) : null;
+  // Everything has its own date: the job is done when the last one is
+  const parts = items.filter((one) => one.part && one.category === "date");
+  const askedFor = items.some((one) => one.status === "missing" && one.claim === "Launch date");
+  if (!item && parts.length > 0 && !askedFor) {
+    const each = parts.map((one) => (one.status === "confirmed" ? (countedDate(one, letters, sentOn) ?? absoluteDate(one.quote ?? "", sentOn)) : null));
+    return { sentOn, resolvedISO: each.includes(null) ? null : each.sort().at(-1)!, quote: "", letter, hasConflict: false };
+  }
+  // "I think in 2 weeks" is not a date to plan with
+  const resolvedISO = item?.status === "confirmed" && !item.byUser ? countedDate(item, letters, sentOn) : null;
   return { sentOn, resolvedISO, quote, item, letter, hasConflict: dates.some(isConflict) };
 }
 
@@ -285,7 +293,13 @@ export const partDeadlines = (items: EditableItem[], letters: readonly string[],
   });
 
 export function checklistText(items: EditableItem[], hidden: readonly string[], done: readonly string[], deadline?: Deadline, parts: readonly Detail[] = []): string {
-  const date = deadline && !deadline.hasConflict && deadline.resolvedISO ? `By ${formatDisplayDate(deadline.resolvedISO)} (${deadline.quote})` : null;
+  const quoted = deadline?.quote ? ` (${deadline.quote})` : "";
+  // "By 20 march" gets its year too, the same as on the screen
+  const written = deadline?.item && !deadline.item.byUser ? dueText(deadline.item, [], [deadline.sentOn]) : null;
+  const date =
+    !deadline || deadline.hasConflict ? null
+    : deadline.resolvedISO ? `By ${formatDisplayDate(deadline.resolvedISO)}${quoted}`
+    : written && `${written}${quoted}`;
   const rows = checklistFrom(items, hidden);
   return [
     "DELIVERABLES",

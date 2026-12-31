@@ -48,11 +48,13 @@ const UNCLEAR: Partial<Record<Item["category"], (quote: string) => [ask: string,
 function askAbout(item: Item): [ask: string, why: string] | undefined {
   const quote = (item.quote ?? "").replace(/\s+/g, " ").trim();
   if (!quote) return undefined;
+  if (item.reason === "The client sounds unsure about this." && item.category === "date") return [`You wrote “${quote}”. Is that date fixed? If not, what exact date do you need${item.part ? ` the ${item.part}` : " it"} by?`, "When to start, and whether the date is realistic."];
   if (item.reason === "The client sounds unsure about this.") return [`You wrote “${quote}”. Should this be included or left out?`, "Whether to plan and price it."];
   if (item.reason === NOT_SURE_ALL) return [`You wrote “${quote}”. Is that the total budget for this project?`, "Which options fit, before you plan them."];
   if (/^\W*(etc)\W*$/i.test(quote)) return ["You ended a list with “etc”. What else should be on it?", "How much there is to make."];
   if (/\ba few\b/i.test(quote)) return [`You wrote “${quote}”. How many exactly?`, "How much there is to make."];
   if (item.category === "date" && / is (a \w+day|not a real date)\.$/.test(item.reason)) return [`You wrote “${quote}”, but ${item.reason.replace(/\.$/, "")}. Which date is right?`, "When to start, and whether the date is realistic."];
+  if (item.part && item.category === "date") return [`You wrote “${quote}”. What exact date do you need the ${item.part} by?`, "What to make first, and whether the date is realistic."];
   if (UNCLEAR[item.category]) return UNCLEAR[item.category]?.(quote);
   if (item.category === "feature") return [`You asked for “${quote}”. What should it do for the person using it?`, "How it should work, and how long it takes to build."];
   if (item.category === "deliverable") return [`You asked for “${quote}”. What should it include?`, "How much there is to make."];
@@ -81,7 +83,7 @@ export function questionsToShow(items: EditableItem[]): AskedQuestion[] {
     const early = items.filter((one) => one.part && one.category === "date" && one.status === "confirmed");
     const usual: [ask: string, why: string] | undefined =
       item.status === "missing" && item.claim === "Launch date" && early.length > 0
-        ? [`You need the ${early.map((one) => `${one.part} “${one.quote}”`).join(" and the ")}. When do you need everything else?`, MISSING[item.claim][1]]
+        ? [`You need the ${early.map((one) => `${one.part} “${one.quote}”`).join(", the ").replace(/, the (?!.*, the )/, " and the ")}. When do you need everything else?`, MISSING[item.claim][1]]
         : item.status === "missing" ? MISSING[item.claim] : askAbout(item);
     const natural = usual && item.ask ? [item.ask, usual[1]] : usual;
     return general && natural ? { ...question, text: natural[0], reason: natural[1], itemId: item.id } : { ...question, itemId: item.id };

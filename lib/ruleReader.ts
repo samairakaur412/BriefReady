@@ -21,7 +21,7 @@ const RULES: Rule[] = [
   { category: "budget", find: /\btotal\s+(?:is\s+|of\s+|=\s*|:\s*)?(?:(?:rs\.?|[₹$€£])\s*\d+(?:,\d+)*(?:\.\d+)?k?|\d+(?:,\d+)*(?:\.\d+)?\s*(?:k|lakhs?|rs|rupees?|dollars?)\b)/gi },
   { category: "date", find: DATE_WORDS() },
   { category: "constraint", find: /\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten)[\s-]+pages?\b/gi },
-  { category: "deliverable", find: /\b(?:landing page|home ?page|about(?: us)? page|contact(?: us)? page|(?:product )?catalog(?:ue)?|packaging design|online (?:store|shop)|web ?store|e-?commerce (?:website|site|store)|mobile app|web app|web ?site|visiting cards?|business cards?|menu card|social media posts?|instagram posts?|admin panel|dashboard|logo|poster|banner|flyer|brochure|invitation|reels?|video|presentation|ppt|portfolio site|app|site)\b/gi },
+  { category: "deliverable", find: /\b(?:landing page|home ?page|about(?: us)? page|contact(?: us)? page|(?:product )?catalog(?:ue)?|packaging design|online (?:store|shop)|web ?store|e-?commerce (?:website|site|store)|mobile app|web app|web ?site|visiting cards?|business cards?|menu card|social media posts?|instagram posts?|admin panel|dashboard|logos?|posters?|banners?|flyers?|brochures?|invitations?|reels?|videos?|(?:first |rough )?drafts?|prototypes?|demo|mock-?ups?|wireframes?|stickers?|labels?|icons?|presentation|ppt|portfolio site|app|site)\b/gi },
   { category: "deliverable", find: new RegExp(`\\b(?!(?:${NOT_A_PAGE_NAME})\\b)[a-z]+\\s+page\\b`, "gi") },
   {
     category: "feature",

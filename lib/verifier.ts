@@ -1,6 +1,6 @@
 import type { Candidate, Item } from "./schema";
 import { findVagueTerms } from "./gapAnalysis";
-import { localTodayISO, resolveDate, wrongWeekday } from "./dates";
+import { localTodayISO, isExactDate, resolveDate, wrongWeekday } from "./dates";
 import { hideNames } from "./names";
 
 // ---------- Finding the quote ----------
@@ -160,6 +160,8 @@ export function safeQuestion(question: string | undefined, clientWords: string):
   return numbersAndDates(figures).every((value) => said.includes(value)) ? text : undefined;
 }
 
+export const NOT_EXACT_DATE = "This is not an exact date.";
+
 // ---------- The decision ----------
 
 export function verifyCandidate(
@@ -232,6 +234,7 @@ export function verifyCandidate(
   if (category === "date") {
     const reason = wrongWeekday(item.quote);
     if (reason) return { ...item, status: "unclear", reason };
+    if (!isExactDate(item.quote, around.clause)) return { ...item, status: "unclear", reason: NOT_EXACT_DATE };
   }
 
   const added = addedWords(claim, item.quote);
