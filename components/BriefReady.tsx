@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import sample from "@/fixtures/sample.json";
 import { analyze } from "@/lib/analyzeClient";
-import { add, addKnown, answer, answersToShow, applyReply, askAgain, briefFrom, checklistFrom, checklistText, detailsFrom, isSettled, relabel, remove, replyText, reword, type EditableItem, type Row } from "@/lib/edits";
+import { add, addKnown, answer, answersToShow, applyReply, askAgain, briefFrom, checklistFrom, checklistText, deadlineFrom, detailsFrom, inGroups, isSettled, relabel, remove, replyText, reword, type EditableItem, type Row } from "@/lib/edits";
 import { choose } from "@/lib/conflicts";
 import { checkSampleReply, SAMPLE_REPLY } from "@/lib/sampleReply";
 import type { AnalyzeResponse, Item } from "@/lib/schema";
@@ -17,7 +17,7 @@ import { Checklist } from "./Checklist";
 import { CopyButton } from "./CopyButton";
 import { createDeskMotion, prefersCalm, type DeskMotion } from "./desk-motion";
 import { Letter } from "./Letter";
-import { localTodayISO, formatDisplayDate, resolveDate } from "@/lib/dates";
+import { localTodayISO, formatDisplayDate } from "@/lib/dates";
 import { MAX_LENGTH, PasteSheet } from "./PasteSheet";
 import { BookTransition } from "./BookTransition";
 import { CrumpledPaper } from "./CrumpledPaper";
@@ -85,6 +85,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
   const items: EditableItem[] = useMemo(() => result?.items ?? [], [result]);
   const questions = useMemo(() => questionsToShow(items), [items]);
   const rows = checklistFrom(items, result?.hidden);
+  const deadline = result && deadlineFrom(items, result.letters, result.letterDates);
 
   const questionFor = (id: string) => questions.find(({ itemId }) => itemId === id)?.text;
 
@@ -282,7 +283,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
     clearNotices();
     setReplyDraft(null);
     setArrived(outcome.changed);
-    setUndo({ text: replyText(outcome.changed.length, outcome.answered.length), action: "Undo reply", back: () => { setResult(before); setReplyDraft({ ...EMPTY_REPLY, text: words }); } });
+    setUndo({ text: (data.rulesOnly ? "The AI is busy, so our own rules read this reply. " : "") + replyText(outcome.changed.length, outcome.answered.length), action: "Undo reply", back: () => { setResult(before); setReplyDraft({ ...EMPTY_REPLY, text: words }); } });
   }
 
   async function sendReply() {
@@ -299,7 +300,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
     const found = await analyze(words, current.signal, { earlier: (result?.letters ?? []).join("\n\n").slice(-20_000), open });
     clearTimeout(slow);
     if (current.signal.aborted) return;
-    if (found.ok && found.data.rulesOnly) fail("The AI is busy right now. Your text is still here. Try again in a minute.");
+    if (found.ok && found.data.rulesOnly && found.data.confirmed.length === 0) fail("The AI is busy right now. Your text is still here. Try again in a minute.");
     else if (found.ok) addReply(words, found.data);
     else fail(found.message);
   }
@@ -401,7 +402,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
       )}
       {result?.rulesOnly && !result.edited && (
         <p className="outcome" role="status">
-          The AI is busy, so only our own rules read this message. They found the vague words and gaps, but they can’t confirm requirements.{" "}
+          The AI is busy, so our own rules read this message. They know common pages, features, dates and amounts, so check that nothing is left out.{" "}
           <button type="button" className="link" onClick={checkAgain}>Retry</button>
         </p>
       )}
@@ -435,7 +436,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
               <p className="progress">{items.filter(isSettled).length} of {items.length} settled{isSaved && stored.ok && <span className="note" data-saved> · Saved</span>}</p>
               <p className="hint">Click a card to edit, answer or remove it.</p>
               <ul className="cards">
-                {items.map((item) => (
+                {inGroups(items).map((item) => (
                   <BriefCard
                     key={item.id}
                     item={item}
@@ -501,17 +502,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                 details={detailsFrom(items)}
                 done={result.done}
                 deadlineInfo={(() => {
-                  const dateItems = items.filter((i) => i.category === "date" && (i.status === "confirmed" || i.status === "unclear"));
-                  const hasConflict = dateItems.length > 1;
-                  const primaryDate = dateItems[0];
-                  const letterIdx = primaryDate?.from ?? 0;
-                  const sentOn = result.letterDates?.[letterIdx] ?? localTodayISO();
-                  const letterText = result.letters[letterIdx] ?? "";
-                  const quote = primaryDate?.quote ?? "";
-                  const sentence = primaryDate?.evidenceStart !== undefined
-                    ? letterText.slice(Math.max(0, primaryDate.evidenceStart - 80), Math.min(letterText.length, (primaryDate.evidenceEnd ?? primaryDate.evidenceStart) + 80))
-                    : quote;
-                  const resolvedISO = quote && !primaryDate?.byUser ? resolveDate(quote, sentence, sentOn) : null;
+                  const { sentOn, resolvedISO, quote, item: primaryDate, letter: letterIdx, hasConflict } = deadline ?? deadlineFrom(items, result.letters, result.letterDates);
                   return {
                     sentOn,
                     resolvedISO,
@@ -535,7 +526,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                         change(
                           items.map((item) =>
                             item.id === primaryDate.id
-                              ? { ...item, claim: formatted, status: "confirmed", byUser: "decision", decision: formatted }
+                              ? { ...item, claim: formatted, status: "confirmed", byUser: "decision", decision: "Launch date" }
                               : item,
                           ),
                         );
@@ -550,8 +541,9 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                 onRename={(id, words) => change(reword(items, id, words))}
                 onDelete={deleteRow}
               >
+                {undo?.action === "Undo date" && <UndoNote {...undo} className="note" onDone={() => setUndo(null)} />}
                 <div className="copy-row">
-                  <CopyButton text={() => checklistText(items, result.hidden, result.done)} onBlocked={(copy) => setBlockedText({ from: "checklist", text: copy })}>Copy checklist</CopyButton>
+                  <CopyButton text={() => checklistText(items, result.hidden, result.done, deadline ?? undefined)} onBlocked={(copy) => setBlockedText({ from: "checklist", text: copy })}>Copy checklist</CopyButton>
                 </div>
                 {blockedFrom("checklist")}
               </Checklist>

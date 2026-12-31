@@ -59,7 +59,7 @@ const DECISIONS: { claim: string; settledBy: RegExp; onlyIf?: RegExp }[] = [
     claim: "Who supplies the content",
     settledBy:
       // The thing must be named, so "I will give 5k" is not about photos
-      /\b(i|we|you|they|client|ill)(['’]ll| will| can| have)?\s+(\w+\s+)?(send|provide|supply|share|write|give)s?\b[^.!?\n]{0,60}\b(content|text|words|copy|writing|writeups?|pics?|pictures?|photos?|images?|videos?|logos?|materials?|details|info|information|data|menu|files|assets|everything|it|them|all)\b/i,
+      /\b(?:(?:i|we|you|they|client|ill)(?:['’]ll| will| can| have)?|will|can)\s+(\w+\s+)?(send|provide|supply|share|write|give)s?\b[^.!?\n]{0,60}\b(content|text|words|copy|writing|writeups?|pics?|pictures?|photos?|images?|videos?|logos?|materials?|details|info|information|data|menu|files|assets|everything|it|them|all)\b/i,
   },
   {
     claim: "Full list of pages",
@@ -71,6 +71,9 @@ const DECISIONS: { claim: string; settledBy: RegExp; onlyIf?: RegExp }[] = [
     settledBy: /\b(approv\w+|sign[\s-]?off|final (say|call|decision|ok)|(will|can|must|should|to) (finali[sz]e|decide))\b/i,
   },
 ];
+
+/** Do these words settle this decision? */
+export const settlesDecision = (decision: string, words: string) => DECISIONS.some((d) => d.claim === decision && d.settledBy.test(words));
 
 function findMissing(request: string): Omit<Item, "id">[] {
   return DECISIONS.filter(
@@ -107,8 +110,9 @@ function addSkippedAmounts(request: string, text: string, items: Item[]) {
     const before = amounts[n - 1];
     const after = amounts[n + 1];
     const partOfRange = (before && isRange(text.slice(before.end, amount.start))) || (after && isRange(text.slice(amount.end, after.start)));
-    if (inside.length > 0 || partOfRange) continue;
-    const { start, end } = amount.clause;
+    const startsRange = after && isRange(text.slice(amount.end, after.start));
+    if (inside.length > 0 || (partOfRange && !startsRange)) continue;
+    const { start, end } = startsRange ? { start: amount.start, end: after.end } : amount.clause;
     // The same amount said twice is still one budget
     const value = numbersAndDates(text.slice(amount.start, amount.end))[0];
     if (items.some((i) => kindOf(i) === "budget" && numbersAndDates(i.quote ?? "").includes(value))) continue;

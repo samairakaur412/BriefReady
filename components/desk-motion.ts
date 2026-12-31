@@ -175,6 +175,8 @@ export function createDeskMotion(root: HTMLElement): DeskMotion {
       const marks = marksFor(card.dataset.item ?? "");
       return marks.length > 0 ? [{ card, marks }] : [];
     });
+    // The cards are grouped, but the pen still reads the letter from top to bottom
+    quoted.sort((a, b) => (a.marks[0].compareDocumentPosition(b.marks[0]) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
     const strip = (card: HTMLElement) => card.querySelector("[data-landing]")?.textContent ?? "";
     const inView = ({ marks }: { marks: HTMLElement[] }) => {
       const rect = marks[0]?.getBoundingClientRect();

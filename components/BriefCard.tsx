@@ -50,7 +50,7 @@ export function BriefCard({ item, selected, onPick, onShow, onReword, onAnswer, 
         )}
         {!!item.from && <span className="card__why">From the client’s reply</span>}
         {item.labelByUser && kind === "confirmed" && <span className="card__why">Label set by you</span>}
-        {kind === "unclear" && <span className="card__why">{item.reason}</span>}
+        {kind === "unclear" && <span className="card__why">{(item.reason.startsWith("This wording") && item.ask) || item.reason}</span>}
       </button>
       {kind !== "yours" && <LabelMark status={item.status} />}
       {selected && open === null && (

@@ -4,6 +4,7 @@ import {
   type ErrorResponse,
 } from "@/lib/schema";
 import { extractCandidates } from "@/lib/gemini";
+import { readByRules } from "@/lib/ruleReader";
 import { tryAI } from "@/lib/tryAI";
 import { analyzeGaps } from "@/lib/gapAnalysis";
 import { buildQuestions } from "@/lib/questionnaire";
@@ -30,9 +31,13 @@ export async function POST(req: Request) {
   }
 
   const { request, context } = input.data;
-  // If the AI is busy, our own rules still find vague words and gaps, and the page says so.
+  // If the AI is busy, our own rules read the message instead, and the page says so.
   const extraction = await tryAI(() => extractCandidates(request, context));
-  const gaps = analyzeGaps(request, extraction?.candidates ?? [], extraction?.names, context);
+  const gaps = analyzeGaps(request, extraction?.candidates ?? readByRules(request), extraction?.names, context);
+  // Blank results would look as if the message said nothing
+  if (!extraction && !context && gaps.confirmed.length === 0 && gaps.unclear.length === 0) {
+    return fail("The AI is busy, and our own rules couldn't read this message.", 503);
+  }
   if (extraction && gaps.confirmed.length === 0 && gaps.unclear.length === 0) {
     if (context) return fail("We couldn't find an answer in this reply. Please check that you pasted the right message.", 422);
     return fail("We couldn't find a project request in this. Please check that you pasted the right message.", 422);

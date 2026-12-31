@@ -87,7 +87,7 @@ export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, 
         {details.map(({ title, value }) => {
           if (title === "Deadline" && deadlineInfo) {
             const displayValue =
-              !deadlineInfo.hasConflict && deadlineInfo.resolvedISO && !deadlineInfo.rulesOnly
+              !deadlineInfo.hasConflict && deadlineInfo.resolvedISO
                 ? formatDisplayDate(deadlineInfo.resolvedISO)
                 : value;
             const showSentOn =
@@ -105,8 +105,7 @@ export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, 
                   <span className={displayValue === null ? "tbc" : "details__date"}>
                     {displayValue ?? "TBC"}
                   </span>
-                  {!deadlineInfo.rulesOnly &&
-                    !deadlineInfo.hasConflict &&
+                  {!deadlineInfo.hasConflict &&
                     deadlineInfo.resolvedISO &&
                     deadlineInfo.workedFrom && (
                       <p className="note details__note">

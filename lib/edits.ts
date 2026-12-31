@@ -4,6 +4,7 @@ import { choose, isConflict, kindOf, settle } from "./conflicts";
 import { analyzeGaps } from "./gapAnalysis";
 import { buildQuestions } from "./questionnaire";
 import type { AnalyzeResponse, Item, Status } from "./schema";
+import { formatDisplayDate, localTodayISO, resolveDate, withDate } from "./dates";
 import { findAmounts } from "./money";
 
 /**
@@ -46,8 +47,11 @@ function decisionOf(item: EditableItem): string | null {
 
 /** The user answers something unclear or missing. It counts as decided, but never as the client's words. */
 export function answer(items: EditableItem[], id: string, text: string): EditableItem[] {
-  const words = text.trim();
-  if (!words) return items;
+  const typed = text.trim();
+  if (!typed) return items;
+  const asked = items.find((item) => item.id === id);
+  // "Two weeks from now" is worked out right away, counted from today
+  const words = asked && (decisionOf(asked) === "Launch date" || asked.category === "date") ? withDate(typed) : typed;
   return replace(items, id, (item) => ({
     ...item,
     claim: item.status === "missing" ? `${item.claim}: ${words}` : (subjectOf(item) ? `${subjectOf(item)}: ${words}` : words),
@@ -86,7 +90,7 @@ export function addKnown(items: EditableItem[], id: string, text: string): { ite
   const unsure = kind && items.find((item) => item.status === "unclear" && kindOf(item) === kind);
   if (unsure) return { items: answer(choose(items, unsure), unsure.id, words), answers: unsure };
   const responsible = settles("Who supplies the content", words) || settles("Who approves the finished work", words);
-  return { items: add(items, id, words, kind ?? (responsible ? "responsibility" : LIMITS.test(words) ? "constraint" : "deliverable")) };
+  return { items: add(items, id, kind === "date" ? withDate(words) : words, kind ?? (responsible ? "responsibility" : LIMITS.test(words) ? "constraint" : "deliverable")) };
 }
 
 export const remove = (items: EditableItem[], id: string) => items.filter((item) => item.id !== id);
@@ -101,7 +105,7 @@ function settles(decision: string, words: string): boolean {
 /** Does this point settle the decision? The quote may be only "5k", so the category counts too. */
 function covers(decision: string, item: EditableItem): boolean {
   if (item.settles === decision) return true;
-  if (decision === "Launch date" && item.category === "date") return kindOf(item) === "date";
+  if (decision === "Launch date" && item.category === "date") return kindOf(item) === "date" || isYours(item);
   return settles(decision, item.quote ?? "") || (decision === "Budget" && item.category === "budget");
 }
 
@@ -175,6 +179,10 @@ export const askAgain = (items: EditableItem[], { before, itemId }: Answered): E
 
 // ---------- What comes out ----------
 
+const GROUPS: Status[] = ["confirmed", "unclear", "missing", "blocked"];
+/** What is settled first, then what is unclear, then what is missing. The order inside each group stays. */
+export const inGroups = (items: EditableItem[]): EditableItem[] => GROUPS.flatMap((status) => only(items, status));
+
 /** The brief says which words are the user's, so a client reading it is never told they said them. */
 function marked(item: EditableItem): Item {
   const note = isYours(item) ? "added by me" : item.labelByUser && item.status === "confirmed" ? "confirmed by me" : item.byUser ? "my wording" : null;
@@ -223,13 +231,29 @@ export function detailsFrom(items: EditableItem[]): Detail[] {
   });
 }
 
-export function checklistText(items: EditableItem[], hidden: readonly string[], done: readonly string[]): string {
+/** The client's deadline, worked out as a real date when they wrote something like "within 2 weeks". */
+export type Deadline = { sentOn: string; resolvedISO: string | null; quote: string; item?: EditableItem; letter: number; hasConflict: boolean };
+
+export function deadlineFrom(items: EditableItem[], letters: readonly string[], letterDates?: readonly string[]): Deadline {
+  const dates = items.filter((item) => item.category === "date" && (item.status === "confirmed" || item.status === "unclear"));
+  const [item] = dates;
+  const letter = item?.from ?? 0;
+  const sentOn = letterDates?.[letter] ?? localTodayISO();
+  const message = letters[letter] ?? "";
+  const quote = item?.quote ?? "";
+  const sentence = item?.evidenceStart === undefined ? quote : message.slice(Math.max(0, item.evidenceStart - 80), (item.evidenceEnd ?? item.evidenceStart) + 80);
+  const resolvedISO = quote && !item?.byUser ? resolveDate(quote, sentence, sentOn) : null;
+  return { sentOn, resolvedISO, quote, item, letter, hasConflict: dates.length > 1 };
+}
+
+export function checklistText(items: EditableItem[], hidden: readonly string[], done: readonly string[], deadline?: Deadline): string {
+  const date = deadline && !deadline.hasConflict && deadline.resolvedISO ? `${formatDisplayDate(deadline.resolvedISO)} (${deadline.quote})` : null;
   const rows = checklistFrom(items, hidden);
   return [
     "DELIVERABLES",
     "",
     ...(rows.length ? rows.map(({ id, text, yours }) => `[${done.includes(id) ? "x" : " "}] ${text}${yours ? " (added by me)" : ""}`) : ["Nothing confirmed yet"]),
     "",
-    ...detailsFrom(items).map(({ title, value }) => `${title}: ${value ?? "TBC"}`),
+    ...detailsFrom(items).map(({ title, value }) => `${title}: ${(title === "Deadline" ? date : null) ?? value ?? "TBC"}`),
   ].join("\n");
 }

@@ -149,6 +149,7 @@ describe("what the user types", () => {
 test("a question from the AI can't bring in a new number or a link", () => {
   expect(safeQuestion("Is 8k the total?", "boss 5k, me 3k")).toBeUndefined();
   expect(safeQuestion("Is it 5k plus your 3k?", "boss 5k, me 3k")).toBe("Is it 5k plus your 3k?");
+  expect(safeQuestion("Which two or three websites do you like?", "modern")).toBeDefined();
   expect(safeQuestion("See https://x.com ok?", "")).toBeUndefined();
   expect(safeQuestion("Tell me more.", "")).toBeUndefined();
 });

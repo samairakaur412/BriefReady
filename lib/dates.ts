@@ -110,7 +110,7 @@ const REJECT_PATTERNS = [
   /\bbusiness\s+days?\b/i,
   /\d+\s*[-–—to]+\s*\d+/i,
   /\b(?:after|following|from)\s+(?!now\b|today\b)[a-z]/i,
-  /\bof\s+support\b/i,
+  /\b(?:day|week|month)s?\s+of\b/i,
 ];
 
 /**
@@ -130,6 +130,9 @@ export function resolveDate(
   const s = sentence.trim();
   if (!w) return null;
 
+  // "Need it the day after tomorrow" is exact, although it has the word "after"
+  if (/\bday\s+after\s+tomorrow\b/i.test(w)) return toISODate(addDays(start, 2));
+
   // Reject if either the wording or surrounding sentence contains disqualifying qualifiers or event-relative phrasing.
   for (const pattern of REJECT_PATTERNS) {
     if (pattern.test(w) || pattern.test(s)) return null;
@@ -145,7 +148,7 @@ export function resolveDate(
     return toISODate(end);
   }
 
-  const byDay = /\bby\s+(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.exec(lower);
+  const byDay = /\b(?:by|on|this)\s+(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.exec(lower);
   if (byDay) {
     const target = WEEKDAYS[byDay[1]];
     const current = start.getDay();
@@ -156,16 +159,28 @@ export function resolveDate(
   const qtyMatch = /^(?:(?:in|within)\s+)?(a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+(day|days|week|weeks|month|months)(?:\s+from\s+(?:now|today))?$/i.exec(
     lower.replace(/^(?:(?:the|my|our|deadline|launch|due|delivery|need|needed|want|it|is|ready|done|finished|exactly|only|just)\b[\s:]*)+/i, "").replace(/\s+(?:only|time|max)$/i, "").replace(/[.!]+$/, ""),
   );
-  if (qtyMatch) {
-    const n = parseCount(qtyMatch[1]);
+  // "Do it two weeks from now", "need it within 2 weeks time": the small words around it make it exact
+  const inside = /\b(?:in|within|after)\s+(COUNT)\s+(days?|weeks?|months?)\b|\b(COUNT)\s+(days?|weeks?|months?)\s+from\s+(?:now|today)\b/;
+  const loose = new RegExp(inside.source.replaceAll("COUNT", "an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\d+")).exec(lower);
+  if (/\b(?:in|within)\s+a\s+fortnight\b/.test(lower)) return toISODate(addDays(start, 14));
+  const [amount, period] = qtyMatch ? [qtyMatch[1], qtyMatch[2]] : loose ? [loose[1] ?? loose[3], loose[2] ?? loose[4]] : [];
+  if (amount && period) {
+    const n = parseCount(amount);
     if (!n) return null;
-    const unit = qtyMatch[2].toLowerCase();
+    const unit = period.toLowerCase();
     if (unit.startsWith("day")) return toISODate(addDays(start, n));
     if (unit.startsWith("week")) return toISODate(addDays(start, n * 7));
     if (unit.startsWith("month")) return toISODate(addMonths(start, n));
   }
 
   return null;
+}
+
+/** "two weeks from now" becomes "14 January 2027 (two weeks from now)". A real date stays as it is. */
+export function withDate(words: string, today: string = localTodayISO()): string {
+  if (/\d\s*(?:st|nd|rd|th)?\s*(?:of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d/i.test(words)) return words;
+  const iso = resolveDate(words, words, today);
+  return iso ? `${formatDisplayDate(iso)} (${words})` : words;
 }
 
 /** "Sat 3rd Jan 27" can't be right, because that day is a Sunday. Only checked when the year is given. */

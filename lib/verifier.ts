@@ -155,7 +155,9 @@ export function safeQuestion(question: string | undefined, clientWords: string):
   const text = question?.replace(/\s+/g, " ").trim() ?? "";
   if (text.length < 10 || text.length > 240 || !text.endsWith("?") || /https?:|www\./i.test(text)) return undefined;
   const said = numbersAndDates(clientWords);
-  return numbersAndDates(text).every((value) => said.includes(value)) ? text : undefined;
+  // "Which two or three websites do you like?" brings in no fact, so only figures and dates are checked
+  const figures = text.replace(/\b(two|three|four|five|six|seven|eight|nine|ten|twelve)\b/gi, "");
+  return numbersAndDates(figures).every((value) => said.includes(value)) ? text : undefined;
 }
 
 // ---------- The decision ----------
