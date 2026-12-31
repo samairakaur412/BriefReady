@@ -186,10 +186,26 @@ export function resolveDate(
   return null;
 }
 
+/** Parses `"14 January 2027"` back into `"2027-01-14"`, or `null`. */
+export function displayDateToISO(display: string): string | null {
+  const m = /^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/.exec(display.trim());
+  if (!m) return null;
+  const monthIdx = MONTHS.findIndex((name) => name.toLowerCase() === m[2].toLowerCase());
+  if (monthIdx === -1) return null;
+  const day = Number(m[1]);
+  const year = Number(m[3]);
+  const d = new Date(year, monthIdx, day, 12, 0, 0, 0);
+  if (d.getFullYear() !== year || d.getMonth() !== monthIdx || d.getDate() !== day) return null;
+  return toISODate(d);
+}
+
 /** Finds a relative deadline phrase in raw message text for rules-only suggestion. */
 export function findDeadlinePhrase(text: string): string | null {
-  const m = /\b(?:(?:in|within)\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+(?:day|days|week|weeks|month|months)(?:\s+from\s+(?:now|today))?|(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+(?:day|days|week|weeks|month|months)\s+from\s+(?:now|today)|by\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|end\s+of\s+(?:this\s+)?month|tomorrow|today)\b/i.exec(
-    text,
-  );
-  return m ? m[0] : null;
+  const m =
+    /\b(?:(?:in|within)\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+(?:day|days|week|weeks|month|months)(?:\s+from\s+(?:now|today))?|(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+(?:day|days|week|weeks|month|months)\s+from\s+(?:now|today)|by\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|end\s+of\s+(?:this\s+)?month)\b/i.exec(
+      text,
+    );
+  if (m) return m[0];
+  const dayM = /\b(?:by|due|deadline|need(?:\s+it)?|needed|ready)\s+(today|tomorrow)\b/i.exec(text);
+  return dayM ? dayM[1] : null;
 }

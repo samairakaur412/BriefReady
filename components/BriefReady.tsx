@@ -17,7 +17,8 @@ import { Checklist } from "./Checklist";
 import { CopyButton } from "./CopyButton";
 import { createDeskMotion, prefersCalm, type DeskMotion } from "./desk-motion";
 import { Letter } from "./Letter";
-import { localTodayISO, formatDisplayDate, resolveDate, findDeadlinePhrase } from "@/lib/dates";
+import { kindOf } from "@/lib/conflicts";
+import { localTodayISO, formatDisplayDate, resolveDate, findDeadlinePhrase, displayDateToISO } from "@/lib/dates";
 import { MAX_LENGTH, PasteSheet } from "./PasteSheet";
 import { BookTransition } from "./BookTransition";
 import { CrumpledPaper } from "./CrumpledPaper";
@@ -493,12 +494,13 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                 details={detailsFrom(items)}
                 done={result.done}
                 deadlineInfo={(() => {
-                  const projectDates = items.filter(
-                    (i) =>
-                      (i.category === "date" && (i.status === "confirmed" || i.status === "unclear") && !/\bsend\b/i.test(i.claim)) ||
-                      (i.byUser === "decision" && i.decision === "Launch date"),
-                  );
-                  const hasConflict = projectDates.length > 1;
+                  const userPicked = items.find((i) => i.byUser === "decision" && i.decision === "Launch date");
+                  const projectDates = userPicked
+                    ? [userPicked]
+                    : items.filter(
+                        (i) => i.category === "date" && (i.status === "confirmed" || i.status === "unclear") && kindOf(i) === "date",
+                      );
+                  const hasConflict = !userPicked && projectDates.length > 1;
                   const primaryDate = projectDates[0];
                   const letterIdx = primaryDate?.from ?? 0;
                   const sentOn = result.letterDates?.[letterIdx] ?? localTodayISO();
@@ -510,13 +512,16 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                       ? letterText.slice(Math.max(0, primaryDate.evidenceStart - 80), Math.min(letterText.length, (primaryDate.evidenceEnd ?? primaryDate.evidenceStart) + 80))
                       : letterText || quote;
                   const resolvedISO = quote && !primaryDate?.byUser ? resolveDate(quote, sentence, sentOn) : null;
+                  const savedISO = userPicked ? displayDateToISO(userPicked.claim.replace(/^Launch date:\s*/i, "")) : null;
                   return {
                     sentOn,
                     resolvedISO,
+                    savedISO,
                     workedFrom: quote || null,
                     rulesOnly: Boolean(result.rulesOnly),
-                    isUserPicked: Boolean(primaryDate?.byUser),
+                    isUserPicked: Boolean(userPicked),
                     hasConflict,
+                    undoDate: undo?.action === "Undo date" ? { text: undo.text, onUndo: () => { undo.back(); setUndo(null); } } : null,
                     onSentOnChange: (iso: string) => {
                       const prev = result;
                       const nextDates = [...(result.letterDates ?? result.letters.map(() => localTodayISO()))];
@@ -525,7 +530,10 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                       setUndo({ text: `Changed message date to ${formatDisplayDate(iso)}`, action: "Undo date", back: () => setResult(prev) });
                     },
                     onPickDate: (iso: string) => {
-                      change(pickDeadline(items, formatDisplayDate(iso)));
+                      const prev = result;
+                      const formatted = formatDisplayDate(iso);
+                      change(pickDeadline(items, formatted));
+                      setUndo({ text: `Set deadline to ${formatted}`, action: "Undo date", back: () => setResult(prev) });
                     },
                   };
                 })()}

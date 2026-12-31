@@ -161,3 +161,25 @@ describe("false rejection fixes in resolveDate", () => {
     expect(resolveDate("2 weeks of support", "2 weeks of support", start)).toBeNull();
   });
 });
+
+describe("findDeadlinePhrase and pickDeadline", () => {
+  it("only suggests today/tomorrow after deadline cue words", async () => {
+    const { findDeadlinePhrase } = await import("./dates");
+    expect(findDeadlinePhrase("I saw your page today")).toBeNull();
+    expect(findDeadlinePhrase("need it today")).toBe("today");
+    expect(findDeadlinePhrase("due tomorrow")).toBe("tomorrow");
+  });
+
+  it("removes unclear date items like ASAP when pickDeadline is called", async () => {
+    const { pickDeadline } = await import("./edits");
+    const asap = verifyCandidate(
+      "Need a logo ASAP.",
+      { category: "date", claim: "ASAP", quote: "ASAP", vague: true },
+      "d1",
+    );
+    const updated = pickDeadline([asap], "14 January 2027");
+    expect(updated.filter((i) => i.status === "unclear")).toHaveLength(0);
+    expect(updated).toHaveLength(1);
+    expect(updated[0].claim).toBe("Launch date: 14 January 2027");
+  });
+});

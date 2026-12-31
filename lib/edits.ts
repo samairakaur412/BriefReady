@@ -192,14 +192,15 @@ export function checklistText(items: EditableItem[], hidden: readonly string[], 
  */
 export function pickDeadline(items: readonly EditableItem[], formattedDate: string): EditableItem[] {
   const claim = `Launch date: ${formattedDate}`;
-  const existingIdx = items.findIndex(
+  const filtered = items.filter((item) => !(item.category === "date" && item.status === "unclear"));
+  const existingIdx = filtered.findIndex(
     (item) =>
       (item.category === "decision" && item.claim === "Launch date") ||
       (item.byUser === "decision" && item.decision === "Launch date"),
   );
 
   if (existingIdx !== -1) {
-    return items.map((item, idx) =>
+    return filtered.map((item, idx) =>
       idx === existingIdx
         ? {
             ...item,
@@ -214,7 +215,7 @@ export function pickDeadline(items: readonly EditableItem[], formattedDate: stri
   }
 
   return [
-    ...items,
+    ...filtered,
     {
       id: `user-date-${Date.now()}`,
       category: "decision",
