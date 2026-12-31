@@ -17,6 +17,7 @@ import { Checklist } from "./Checklist";
 import { CopyButton } from "./CopyButton";
 import { createDeskMotion, prefersCalm, type DeskMotion } from "./desk-motion";
 import { Letter } from "./Letter";
+import { localTodayISO, formatDisplayDate, resolveDate } from "@/lib/dates";
 import { MAX_LENGTH, PasteSheet } from "./PasteSheet";
 import { BookTransition } from "./BookTransition";
 import { CrumpledPaper } from "./CrumpledPaper";
@@ -164,7 +165,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
   // ---------- Checking a message ----------
 
   function show(data: AnalyzeResponse, isSample: boolean) {
-    setResult({ letters: [data.originalRequest], isSample, rulesOnly: data.rulesOnly, items: itemsInOrder(data), blocked: data.blocked, done: [], hidden: [], edited: false, answered: [] });
+    setResult({ letters: [data.originalRequest], letterDates: [localTodayISO()], isSample, rulesOnly: data.rulesOnly, items: itemsInOrder(data), blocked: data.blocked, done: [], hidden: [], edited: false, answered: [] });
     setRun((n) => n + 1);
     clearNotices();
     setReplyDraft(null);
@@ -481,6 +482,42 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                 rows={rows}
                 details={detailsFrom(items)}
                 done={result.done}
+                deadlineInfo={(() => {
+                  const dateItems = items.filter((i) => i.category === "date" && i.status === "confirmed");
+                  const hasConflict = dateItems.length > 1;
+                  const primaryDate = dateItems[0] ?? items.find((i) => i.category === "date" && i.status === "unclear");
+                  const letterIdx = primaryDate?.from ?? 0;
+                  const sentOn = result.letterDates?.[letterIdx] ?? localTodayISO();
+                  const letterText = result.letters[letterIdx] ?? "";
+                  const quote = primaryDate?.quote ?? "";
+                  const sentence = primaryDate?.evidenceStart !== undefined
+                    ? letterText.slice(Math.max(0, primaryDate.evidenceStart - 80), Math.min(letterText.length, (primaryDate.evidenceEnd ?? primaryDate.evidenceStart) + 80))
+                    : quote;
+                  const resolvedISO = quote ? resolveDate(quote, sentence, sentOn) : null;
+                  return {
+                    sentOn,
+                    resolvedISO,
+                    workedFrom: quote || null,
+                    rulesOnly: Boolean(result.rulesOnly),
+                    hasConflict,
+                    onSentOnChange: (iso: string) => {
+                      const prev = result;
+                      const nextDates = [...(result.letterDates ?? result.letters.map(() => localTodayISO()))];
+                      nextDates[letterIdx] = iso;
+                      setResult({ ...result, letterDates: nextDates, edited: true });
+                      setUndo({ text: `Changed message date to ${formatDisplayDate(iso)}`, action: "Undo date", back: () => setResult(prev) });
+                    },
+                    onPickDate: (iso: string) => {
+                      const formatted = formatDisplayDate(iso);
+                      const launchDecision = items.find((i) => i.category === "decision" && i.claim === "Launch date");
+                      if (launchDecision) {
+                        change(answer(items, launchDecision.id, formatted));
+                      } else {
+                        change(add(items, `user-date-${Date.now()}`, `Deadline: ${formatted}`, "date"));
+                      }
+                    },
+                  };
+                })()}
                 onToggle={toggle}
                 onAdd={(words) => addNew(words, "deliverable")}
                 onRename={(id, words) => change(reword(items, id, words))}
