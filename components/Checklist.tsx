@@ -110,16 +110,18 @@ export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, 
                           }}
                         />
                       </label>
-                      <label className="note" style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                        Pick a date
-                        <input
-                          type="date"
-                          defaultValue={deadlineInfo.rulesOnly ? (deadlineInfo.resolvedISO ?? "") : ""}
-                          onChange={(e) => {
-                            if (e.target.value) deadlineInfo.onPickDate(e.target.value);
-                          }}
-                        />
-                      </label>
+                      {deadlineInfo.resolvedISO !== null && (
+                        <label className="note" style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+                          Pick a date
+                          <input
+                            type="date"
+                            defaultValue={deadlineInfo.rulesOnly ? (deadlineInfo.resolvedISO ?? "") : ""}
+                            onChange={(e) => {
+                              if (e.target.value) deadlineInfo.onPickDate(e.target.value);
+                            }}
+                          />
+                        </label>
+                      )}
                     </div>
                   )}
                 </dd>
