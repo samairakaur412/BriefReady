@@ -493,9 +493,9 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                 details={detailsFrom(items)}
                 done={result.done}
                 deadlineInfo={(() => {
-                  const dateItems = items.filter((i) => i.category === "date" && i.status === "confirmed");
+                  const dateItems = items.filter((i) => i.category === "date" && (i.status === "confirmed" || i.status === "unclear"));
                   const hasConflict = dateItems.length > 1;
-                  const primaryDate = dateItems[0] ?? items.find((i) => i.category === "date" && i.status === "unclear");
+                  const primaryDate = dateItems[0];
                   const letterIdx = primaryDate?.from ?? 0;
                   const sentOn = result.letterDates?.[letterIdx] ?? localTodayISO();
                   const letterText = result.letters[letterIdx] ?? "";
@@ -522,8 +522,16 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                       const launchDecision = items.find((i) => i.category === "decision" && i.claim === "Launch date");
                       if (launchDecision) {
                         change(answer(items, launchDecision.id, formatted));
+                      } else if (primaryDate) {
+                        change(
+                          items.map((item) =>
+                            item.id === primaryDate.id
+                              ? { ...item, claim: formatted, status: "confirmed", byUser: "decision", decision: formatted }
+                              : item,
+                          ),
+                        );
                       } else {
-                        change(add(items, `user-date-${Date.now()}`, `Deadline: ${formatted}`, "date"));
+                        change(add(items, `user-date-${Date.now()}`, formatted, "date"));
                       }
                     },
                   };

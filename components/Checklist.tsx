@@ -104,9 +104,14 @@ export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, 
                         Message sent on
                         <input
                           type="date"
-                          value={deadlineInfo.sentOn}
-                          onChange={(e) => {
-                            if (e.target.value) deadlineInfo.onSentOnChange(e.target.value);
+                          key={deadlineInfo.sentOn}
+                          defaultValue={deadlineInfo.sentOn}
+                          onBlur={(e) => {
+                            const val = e.target.value;
+                            const year = Number(val.slice(0, 4));
+                            if (/^\d{4}-\d{2}-\d{2}$/.test(val) && year >= 2020 && val !== deadlineInfo.sentOn) {
+                              deadlineInfo.onSentOnChange(val);
+                            }
                           }}
                         />
                       </label>
@@ -116,8 +121,12 @@ export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, 
                           <input
                             type="date"
                             defaultValue={deadlineInfo.rulesOnly ? (deadlineInfo.resolvedISO ?? "") : ""}
-                            onChange={(e) => {
-                              if (e.target.value) deadlineInfo.onPickDate(e.target.value);
+                            onBlur={(e) => {
+                              const val = e.target.value;
+                              const year = Number(val.slice(0, 4));
+                              if (/^\d{4}-\d{2}-\d{2}$/.test(val) && year >= 2020) {
+                                deadlineInfo.onPickDate(val);
+                              }
                             }}
                           />
                         </label>

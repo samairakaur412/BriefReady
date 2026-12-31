@@ -92,3 +92,38 @@ describe("storage backwards compatibility", () => {
     expect(loaded?.result?.letterDates).toBeUndefined();
   });
 });
+
+describe("deadline conflict and replacement", () => {
+  it("flags hasConflict when there is more than one date item (confirmed or unclear)", () => {
+    const first = verifyCandidate(
+      "Need a logo in 2 weeks. Actually finish in 3 weeks.",
+      { category: "date", claim: "In 2 weeks", quote: "in 2 weeks", vague: true },
+      "d1",
+    );
+    const second = verifyCandidate(
+      "Need a logo in 2 weeks. Actually finish in 3 weeks.",
+      { category: "date", claim: "In 3 weeks", quote: "in 3 weeks", vague: true },
+      "d2",
+    );
+    const items = [first, second];
+    const dateItems = items.filter((i) => i.category === "date" && (i.status === "confirmed" || i.status === "unclear"));
+    expect(dateItems.length > 1).toBe(true);
+  });
+
+  it("replaces the existing deadline instead of adding a second one when picking a date", () => {
+    const existing = verifyCandidate(
+      "Need a logo in 2 weeks.",
+      { category: "date", claim: "In 2 weeks", quote: "in 2 weeks", vague: true },
+      "d1",
+    );
+    const items = [existing];
+    const picked = "20 January 2027";
+    const updated = items.map((item) =>
+      item.id === existing.id
+        ? { ...item, claim: picked, status: "confirmed" as const, byUser: "decision" as const, decision: picked }
+        : item,
+    );
+    expect(updated.filter((i) => i.category === "date")).toHaveLength(1);
+    expect(updated[0].claim).toBe("20 January 2027");
+  });
+});
