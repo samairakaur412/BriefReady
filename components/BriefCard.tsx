@@ -14,6 +14,8 @@ export const LABELS = {
 
 type Props = {
   item: EditableItem;
+  /** The real date behind words such as "within 1 week". */
+  due?: string | null;
   selected: boolean;
   onPick: () => void;
   onShow: () => void;
@@ -23,7 +25,7 @@ type Props = {
   onRemove: () => void;
 };
 
-export function BriefCard({ item, selected, onPick, onShow, onReword, onAnswer, onRelabel, onRemove }: Props) {
+export function BriefCard({ item, due, selected, onPick, onShow, onReword, onAnswer, onRelabel, onRemove }: Props) {
   const [open, setOpen] = useState<"edit" | "answer" | "label" | null>(null);
   const pickButton = useRef<HTMLButtonElement>(null);
   if (item.status === "blocked") return null; // blocked guesses have their own list
@@ -48,9 +50,10 @@ export function BriefCard({ item, selected, onPick, onShow, onReword, onAnswer, 
         ) : (
           <span className="card__empty"><span className="gap" data-landing /> To be confirmed</span>
         )}
+        {due && !item.claim.includes(due.slice(3)) && <span className="card__why card__due">{due}</span>}
         {!!item.from && <span className="card__why">From the client’s reply</span>}
         {item.labelByUser && kind === "confirmed" && <span className="card__why">Label set by you</span>}
-        {kind === "unclear" && <span className="card__why">{item.reason}</span>}
+        {kind === "unclear" && <span className="card__why">{(item.reason.startsWith("This wording") && item.ask) || item.reason}</span>}
       </button>
       {kind !== "yours" && <LabelMark status={item.status} />}
       {selected && open === null && (

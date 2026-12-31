@@ -53,7 +53,7 @@ export function ReplyForm({ text, error, state, isSample, onChange, onSend, onSa
       {over > 0 && <p className="note" data-over id={`${id}-over`}>Too long by {over.toLocaleString("en")} {over === 1 ? "character" : "characters"}. The limit is {MAX_LENGTH.toLocaleString("en")}.</p>}
       {error && <p className="error" id={`${id}-error`} role="alert">{error}</p>}
       <p className="note reply__privacy" id={`${id}-privacy`}>
-        The reply goes to Google’s Gemini, on the same terms as before. Take out names and anything private first.
+        The reply goes to Google’s Gemini with the earlier messages and questions, on the same terms as before. Take out names and anything private first.
       </p>
       <p role="status" className="reply__status">
         {state === "reading" && "Reading the reply…"}

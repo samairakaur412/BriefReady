@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CategorySchema } from "./schema";
+import { CategorySchema, DecisionSchema } from "./schema";
 
 /** Kept in this tab only: a refresh keeps it, closing the tab clears it. Change the number if the shape changes. */
 const KEY = "briefready:team:v1";
@@ -17,6 +17,10 @@ const item = z.object({
   labelByUser: z.boolean().optional(),
   decision: z.string().optional(),
   from: z.number().optional(),
+  settles: DecisionSchema.optional(),
+  part: z.string().optional(),
+  ask: z.string().optional(),
+  answers: z.string().optional(),
 });
 
 const answered = z.object({ question: z.string(), before: item, itemId: z.string() });
