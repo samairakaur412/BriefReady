@@ -503,7 +503,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                   const sentence = primaryDate?.evidenceStart !== undefined
                     ? letterText.slice(Math.max(0, primaryDate.evidenceStart - 80), Math.min(letterText.length, (primaryDate.evidenceEnd ?? primaryDate.evidenceStart) + 80))
                     : quote;
-                  const resolvedISO = quote ? resolveDate(quote, sentence, sentOn) : null;
+                  const resolvedISO = quote && !primaryDate?.byUser ? resolveDate(quote, sentence, sentOn) : null;
                   return {
                     sentOn,
                     resolvedISO,
