@@ -125,7 +125,7 @@ export function createDeskMotion(root: HTMLElement): DeskMotion {
     const start = box(from.getClientRects()[0] ?? from.getBoundingClientRect());
     const end = box(target.getBoundingClientRect());
     const ghost = document.createElement("div");
-    ghost.className = text ? "ghost" : "ghost ghost--empty";
+    ghost.className = "ghost";
     ghost.setAttribute("aria-hidden", "true");
     ghost.textContent = text;
     root.append(ghost);
@@ -231,7 +231,7 @@ export function createDeskMotion(root: HTMLElement): DeskMotion {
     live.clear();
     all(".ghost").forEach((ghost) => ghost.remove());
     delete root.dataset.replay;
-    all("[data-item], [data-hole]").forEach((el) => (el.style.opacity = ""));
+    all("[data-item]").forEach((el) => (el.style.opacity = ""));
     all("[data-quotes]").forEach((el) => (el.style.backgroundSize = ""));
     root.querySelectorAll<SVGElement>("[data-mark]").forEach((el) => (el.style.opacity = ""));
     place(resting());
@@ -251,20 +251,13 @@ export function createDeskMotion(root: HTMLElement): DeskMotion {
     root.dataset.replay = "";
     const safety = setTimeout(() => id === run && settle(), SAFETY_MS);
     try {
-      all("[data-slip]").forEach((slip, i) => flourish(slip, [
-        { transform: "translate(70px, -150px) rotate(16deg)", opacity: 0 },
-        { transform: "translate(-5px, 5px) rotate(-2deg)", opacity: 1, offset: 0.75 },
-        { transform: "none", opacity: 1 },
-      ], { duration: 400, delay: i * 100, easing: "ease-out", fill: "backwards" }));
-
       const { flights } = await markAndFly(all("[data-item]"), stillRunning);
 
       const back = later(hop(resting(), 420, 80));
-      for (const hole of all("[data-hole]")) {
-        hole.style.opacity = "1";
-        flourish(hole, [{ transform: "scale(.2)" }, { transform: "scale(1.14)", offset: 0.6 }, { transform: "none" }], { duration: 220 });
-        const card = itemCard(hole.dataset.hole ?? "");
-        if (card) flights.push(later(fly(hole, card, "")));
+      // Nothing in the message to fly from: missing items, and the user's own.
+      for (const card of all("[data-item]").filter((one) => marksFor(one.dataset.item ?? "").length === 0)) {
+        card.style.opacity = "1";
+        flourish(card, [{ transform: "scale(.8)", opacity: 0 }, { transform: "scale(1.04)", opacity: 1, offset: 0.6 }, { transform: "none" }], { duration: 260 });
         await wait(90);
         stillRunning();
       }
@@ -307,10 +300,12 @@ export function createDeskMotion(root: HTMLElement): DeskMotion {
     settle();
     const id = run;
     const marks = marksFor(itemId);
-    const hole = one(`[data-hole="${CSS.escape(itemId)}"]`);
-    const target = marks[0] ?? hole;
-    if (!target) return;
+    const [target] = marks;
     const card = itemCard(itemId);
+    if (!target) {
+      if (card && !prefersCalm()) flourish(card, HOP, { duration: 340 });
+      return;
+    }
     if (bringIntoView(target, card, jump)) {
       if (!prefersCalm()) await wait(380);
       if (id !== run) return;
@@ -334,13 +329,9 @@ export function createDeskMotion(root: HTMLElement): DeskMotion {
     }
     if (card) flourish(card, HOP, { duration: 340 });
     try {
-      if (marks.length > 0) {
-        await stroke(marks, 360);
-        await wait(160);
-        if (id === run) await hop(resting(), 420, 60);
-      } else if (hole) {
-        await animate(hole, [{ transform: "none" }, { transform: "scale(1.12)" }, { transform: "scale(.95)" }, { transform: "scale(1.06)" }, { transform: "none" }], { duration: 620 });
-      }
+      await stroke(marks, 360);
+      await wait(160);
+      if (id === run) await hop(resting(), 420, 60);
     } catch {
       // A newer action took over.
     }

@@ -5,6 +5,7 @@ import type { AnalyzeResponse } from "./schema";
 import { add, answer, answersToShow, applyReply, askAgain, briefFrom, checklistFrom, checklistText, detailsFrom, questionsFrom, relabel, remove, reword } from "./edits";
 import { checkSampleReply, SAMPLE_REPLY } from "./sampleReply";
 import { itemsInOrder, questionsText, questionsToShow, segment } from "./screen";
+import { summaryText } from "./summary";
 import { loadWork, saveWork, type SavedWork } from "./storage";
 
 vi.mock("server-only", () => ({}));
@@ -156,5 +157,16 @@ describe("Gemini", () => {
   test("refuses answers that are not a list", () => {
     for (const bad of [undefined, "", "sorry", "null", "{}", '{"candidates":1}']) expect(() => readCandidates(bad)).toThrow("GeminiBadAnswer");
     expect(readCandidates(JSON.stringify({ candidates: Array(50).fill({}) })).candidates).toHaveLength(40);
+  });
+});
+
+describe("the summary", () => {
+  test("says what is wanted and what is open, from the checked items only", () => {
+    expect(summaryText(items)).toBe("The client wants: bakery website, menu page and contact form. Before you start, clear up what “modern” and “ASAP” mean, and settle the budget, who supplies the content, the full list of pages and who approves the finished work.");
+  });
+  test("marks the user's own words and says when all is settled", () => {
+    const mine = add([], "x", "Logo", "deliverable");
+    expect(summaryText(mine)).toBe("The client wants: logo (added by you). Everything is settled, so you can start.");
+    expect(summaryText([])).toContain("hasn’t confirmed anything");
   });
 });

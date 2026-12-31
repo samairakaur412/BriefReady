@@ -16,7 +16,6 @@ function sizeOf(length: number, alone: boolean): "large" | "medium" | "small" {
 }
 
 export function Letter({ message, items, onPick, from, total }: Props) {
-  const holes = from === 0 ? items.filter((item) => item.status === "missing") : [];
   const title = from === 0 ? "Client’s message" : total > 2 ? `Client’s reply ${from}` : "Client’s reply";
   return (
     <section className={from === 0 ? "sheet" : "sheet sheet--reply"} aria-labelledby={`letter-title-${from}`}>
@@ -33,16 +32,6 @@ export function Letter({ message, items, onPick, from, total }: Props) {
           ),
         )}
       </div>
-      {holes.length > 0 && (
-        <div className="holes">
-          <h3>Not in the message</h3>
-          <ul>
-            {holes.map((item) => (
-              <li key={item.id}>{item.claim}<span className="hole" data-hole={item.id} /></li>
-            ))}
-          </ul>
-        </div>
-      )}
     </section>
   );
 }

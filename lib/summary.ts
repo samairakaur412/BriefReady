@@ -25,3 +25,29 @@ export function summarize(items: EditableItem[]): SummaryLine[] {
     { title: "Not decided yet", text: missing.map((i) => small(i.claim)).join(", ") },
   ].filter(({ text }) => text !== "");
 }
+
+const unique = (words: string[]) => [...new Set(words)];
+
+function sentenceList(words: string[], limit = 5): string {
+  const shown = words.length > limit ? [...words.slice(0, limit), `${words.length - limit} more`] : words;
+  return shown.length < 2 ? (shown[0] ?? "") : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
+}
+
+/** The same points as sentences. Built from the checked brief too, so it can't add anything. */
+export function summaryText(items: EditableItem[]): string {
+  const say = (item: EditableItem) => `${small(item.claim)}${isYours(item) ? " (added by you)" : ""}`;
+  const confirmed = items.filter((i) => i.status === "confirmed");
+  const make = confirmed.filter((i) => i.category === "deliverable" || i.category === "feature");
+  const other = confirmed.filter((i) => !make.includes(i));
+  const unclear = unique(items.filter((i) => i.status === "unclear").map((i) => (i.quote ? `“${i.quote.replace(/\s+/g, " ").trim()}”` : small(i.claim))));
+  const missing = items.filter((i) => i.status === "missing").map((i) => small(i.claim).replace(/^(?!who )/, "the "));
+  const open = [
+    unclear.length > 0 && `clear up what ${sentenceList(unclear)} ${unclear.length === 1 ? "means" : "mean"}`,
+    missing.length > 0 && `settle ${sentenceList(missing)}`,
+  ].filter(Boolean).join(", and ");
+  return [
+    make.length > 0 ? `The client wants: ${sentenceList(make.map(say))}.` : "The client hasn’t confirmed anything to make yet.",
+    other.length > 0 && `Also agreed: ${sentenceList(other.map(say))}.`,
+    open ? `Before you start, ${open}.` : "Everything is settled, so you can start.",
+  ].filter(Boolean).join(" ");
+}

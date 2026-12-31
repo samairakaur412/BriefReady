@@ -11,22 +11,33 @@ import { itemsInOrder, questionsToShow } from "@/lib/screen";
 import { loadWork, saveWork, type SavedWork } from "@/lib/storage";
 import { Pen } from "./art";
 import { BlockedGuesses } from "./BlockedGuesses";
-import { BriefCard, LABELS } from "./BriefCard";
+import { BlockedText } from "./BlockedText";
+import { BriefCard } from "./BriefCard";
 import { Checklist } from "./Checklist";
 import { CopyButton } from "./CopyButton";
 import { createDeskMotion, prefersCalm, type DeskMotion } from "./desk-motion";
 import { Letter } from "./Letter";
 import { MAX_LENGTH, PasteSheet } from "./PasteSheet";
+import { BookTransition } from "./BookTransition";
+import { CrumpledPaper } from "./CrumpledPaper";
+import { GlyphTransition, type GlyphPhase } from "./GlyphTransition";
+import { LightTransition } from "./LightTransition";
+import { RippleTransition } from "./RippleTransition";
+
 import { Questions } from "./Questions";
 import { ReplyForm } from "./ReplyForm";
 import { Summary } from "./Summary";
 import { WordingForm } from "./WordingForm";
 
+const TRANSITION: "book" | "rays" | "glyphs" | "ripple" = "book";
+/** Long enough to see one page turn. After that the results show as soon as they are ready. */
+const MIN_TRANSITION_MS = 2200;
+
 const SAMPLE = sample as AnalyzeResponse;
 type Result = NonNullable<SavedWork["result"]>;
 type ReplyDraft = { text: string; error: string | null; state: "writing" | "reading" | "slow" };
 const EMPTY_REPLY: ReplyDraft = { text: "", error: null, state: "writing" };
-const nothingToWatch = () => () => {};
+const nothingToWatch = () => () => { };
 
 /** The server can't know what is saved in the browser, so the first paint is the empty page and saved work follows. */
 export function BriefReady() {
@@ -51,14 +62,17 @@ function Desk({ saved }: { saved: SavedWork | null }) {
   /** Everything on the desk. Every change makes a new one, so undo only has to put an old one back. */
   const [result, setResult] = useState<Result | null>(saved?.result ?? null);
   const [run, setRun] = useState(0);
+  const [replays, setReplays] = useState(0);
   const [undo, setUndo] = useState<{ text: string; action: string; back: () => void } | null>(null);
   const [adding, setAdding] = useState(false);
   const [confirmingNew, setConfirmingNew] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const [blockedText, setBlockedText] = useState<string | null>(null);
+  const [blockedText, setBlockedText] = useState<{ from: "brief" | "questions" | "checklist"; text: string } | null>(null);
   const [replyDraft, setReplyDraft] = useState<ReplyDraft | null>(saved?.replyDraft == null ? null : { ...EMPTY_REPLY, text: saved.replyDraft });
   const [arrived, setArrived] = useState<string[] | null>(null);
   const [stored, setStored] = useState<{ work: SavedWork; ok: boolean } | null>(null);
+  const [glyphPhase, setGlyphPhase] = useState<GlyphPhase>("hidden");
+  const glyphTimers = useRef<number[]>([]);
 
   const root = useRef<HTMLDivElement>(null);
   const motion = useRef<DeskMotion | null>(null);
@@ -92,7 +106,11 @@ function Desk({ saved }: { saved: SavedWork | null }) {
 
   // ---------- The pen ----------
 
-  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => () => {
+    request.current?.abort();
+    glyphTimers.current.forEach((id) => clearTimeout(id));
+    glyphTimers.current = [];
+  }, []);
   useLayoutEffect(() => { latest.current = result; }, [result]);
 
   useLayoutEffect(() => {
@@ -162,21 +180,56 @@ function Desk({ saved }: { saved: SavedWork | null }) {
     setBlockedText(null);
   }
 
+  function clearGlyphTimers() {
+    glyphTimers.current.forEach((id) => clearTimeout(id));
+    glyphTimers.current = [];
+  }
+
   async function check(message: string) {
     if (!message.trim()) return setError({ text: "Paste your client’s message first.", retry: false });
     if (message.length > MAX_LENGTH) return setError({ text: `Shorten it to ${MAX_LENGTH.toLocaleString("en")} characters or fewer.`, retry: false });
     request.current?.abort();
+    clearGlyphTimers();
     const current = new AbortController();
     request.current = current;
     setError(null);
     setLoading("yes");
-    const slow = setTimeout(() => setLoading("slow"), 6000);
-    const found = await analyze(message, current.signal);
+
+    const reducedMotion = prefersCalm();
+    const fadeInMs = TRANSITION === "glyphs" ? 200 : 150;
+    setGlyphPhase(reducedMotion ? "hold" : "in");
+    if (!reducedMotion) {
+      glyphTimers.current.push(window.setTimeout(() => setGlyphPhase("hold"), fadeInMs));
+    }
+
+    const minWait = reducedMotion
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+        glyphTimers.current.push(window.setTimeout(resolve, MIN_TRANSITION_MS));
+      });
+
+    const slow = window.setTimeout(() => setLoading("slow"), 6000);
+    glyphTimers.current.push(slow);
+
+    const [found] = await Promise.all([analyze(message, current.signal), minWait]);
     clearTimeout(slow);
     if (current.signal.aborted) return;
+
     setLoading("no");
-    if (found.ok) show(found.data, false);
-    else setError({ text: found.message, retry: true });
+    if (!found.ok) {
+      clearGlyphTimers();
+      setGlyphPhase("hidden");
+      setError({ text: found.message, retry: true });
+      return;
+    }
+
+    show(found.data, false);
+    if (reducedMotion) {
+      setGlyphPhase("hidden");
+    } else {
+      setGlyphPhase("out");
+      glyphTimers.current.push(window.setTimeout(() => setGlyphPhase("hidden"), 300));
+    }
   }
 
   /** After a rules-only result: the same message again, now that the AI may be free. */
@@ -192,6 +245,8 @@ function Desk({ saved }: { saved: SavedWork | null }) {
 
   function stop() {
     request.current?.abort();
+    clearGlyphTimers();
+    setGlyphPhase("hidden");
     setLoading("no");
   }
 
@@ -311,22 +366,20 @@ function Desk({ saved }: { saved: SavedWork | null }) {
     requestAnimationFrame(() => root.current?.querySelector(`[data-item="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }));
   }
 
+  const blockedFrom = (from: "brief" | "questions" | "checklist") =>
+    blockedText?.from === from && <BlockedText text={blockedText.text} onClose={() => setBlockedText(null)} />;
   const isSaved = stored?.work === work && (result !== null || text !== "");
 
   return (
     <div className="app" ref={root} data-view={view}>
-      <header className="top">
-        <h1>BriefReady</h1>
-        <p className="top__notice">
-          {!result ? "See what your client said, what’s vague, and what nobody has decided." : result.isSample ? "Sample results. No AI was used." : result.rulesOnly ? "Checked by our rules only." : "AI draft, please review."}
-        </p>
-        {result && (
-          <>
-            <button type="button" className="button" onClick={() => void motion.current?.replay()}>Replay</button>
-            <button type="button" className="button" onClick={startOver} onBlur={() => setConfirmingNew(false)}>{confirmingNew ? "Discard your changes?" : "New request"}</button>
-          </>
-        )}
-      </header>
+      {result && (
+        <header className="top">
+          <h1>BriefReady</h1>
+          <p className="top__notice">{result.isSample ? "Sample results. No AI was used." : result.rulesOnly ? "Checked by our rules only." : ""}</p>
+          <button type="button" className="button" onClick={() => { void motion.current?.replay(); setReplays((n) => n + 1); }}>Replay</button>
+          <button type="button" className="button" onClick={startOver} onBlur={() => setConfirmingNew(false)}>{confirmingNew ? "Discard your changes?" : "New request"}</button>
+        </header>
+      )}
       {result?.rulesOnly && !result.edited && (
         <p className="outcome" role="status">
           The AI is busy, so only our own rules read this message. They found the vague words and gaps, but they can’t confirm requirements.{" "}
@@ -335,53 +388,31 @@ function Desk({ saved }: { saved: SavedWork | null }) {
       )}
       {isSaved && !stored.ok && <p className="outcome" role="alert">Your work isn’t being saved, because this browser is blocking storage or it’s full. Copy anything you need before you leave.</p>}
 
-      {result && <Summary items={items} />}
-
-      <main className="desk">
-        <div className="desk__letter">
-          {result ? (
-            result.letters.map((words, from, { length }) => <Letter key={from} message={words} items={items} onPick={pick} from={from} total={length} />)
-          ) : (
-            <PasteSheet
-              text={text}
-              error={error?.text ?? null}
-              retry={error?.retry ?? false}
-              busy={loading !== "no"}
-              onChange={(next) => { setText(next); setError(null); }}
-              onCheck={(message) => void check(message)}
-              onSample={() => show(SAMPLE, true)}
-            />
-          )}
-          <div className="tray" data-tray />
-        </div>
-
-        <section aria-labelledby="brief-title">
-          <div className="bar">
-            <h2 id="brief-title" ref={briefTitle} tabIndex={-1}>Brief</h2>
-            {result && (
-              <>
-                <CopyButton text={() => briefFrom(items)} onBlocked={setBlockedText}>Copy brief</CopyButton>
-                <CopyButton text={() => checklistText(items, result.hidden, result.done)} onBlocked={setBlockedText}>Copy checklist</CopyButton>
-              </>
+      <main>
+        <div className={result ? "desk" : "desk desk--paste"}>
+          <div className="desk__letter">
+            {result ? (
+              result.letters.map((words, from, { length }) => <Letter key={from} message={words} items={items} onPick={pick} from={from} total={length} />)
+            ) : (
+              <PasteSheet
+                text={text}
+                error={error?.text ?? null}
+                retry={error?.retry ?? false}
+                busy={loading !== "no"}
+                onChange={(next) => { setText(next); setError(null); }}
+                onCheck={(message) => void check(message)}
+                onSample={() => show(SAMPLE, true)}
+              />
             )}
+            {result && <div className="tray" data-tray />}
           </div>
-          {view === "paste" && <Guide />}
-          {view === "loading" && (
-            <>
-              <div className="blanks" aria-hidden="true"><span /><span /><span /><span /></div>
-              <button type="button" className="button" onClick={stop}>Stop and edit the message</button>
-            </>
-          )}
+
           {result && (
-            <>
+            <section aria-labelledby="brief-title">
+              <div className="bar">
+                <h2 id="brief-title" ref={briefTitle} tabIndex={-1}>Brief</h2>
+              </div>
               {undo?.action === "Undo reply" && <UndoNote {...undo} className="outcome" onDone={() => setUndo(null)} />}
-              {blockedText !== null && (
-                <div className="blocked" role="alert">
-                  <label htmlFor="blocked-text">Your browser blocked copying. Copy the text from here instead.</label>
-                  <textarea id="blocked-text" readOnly rows={6} value={blockedText} onFocus={(event) => event.target.select()} />
-                  <button type="button" className="link" onClick={() => setBlockedText(null)}>Close</button>
-                </div>
-              )}
               <p className="progress">{items.filter(isSettled).length} of {items.length} settled{isSaved && stored.ok && <span className="note" data-saved> · Saved</span>}</p>
               <p className="hint">Click a card to edit, answer or remove it.</p>
               <ul className="cards">
@@ -405,15 +436,19 @@ function Desk({ saved }: { saved: SavedWork | null }) {
               ) : (
                 <button type="button" ref={addButton} className="link add" onClick={() => { setAdding(true); setSelected(null); }}>Add an item</button>
               )}
+              <div className="copy-row">
+                <CopyButton text={() => briefFrom(items)} onBlocked={(copy) => setBlockedText({ from: "brief", text: copy })}>Copy brief</CopyButton>
+              </div>
+              {blockedFrom("brief")}
               <BlockedGuesses items={result.blocked} />
-            </>
+            </section>
           )}
-        </section>
+        </div>
 
-        <section className="ask" aria-labelledby="questions-title">
-          <h2 id="questions-title">Questions</h2>
-          {result ? (
-            <>
+        {result && (
+          <div className="finish">
+            <CrumpledPaper key={`${run}-${replays}`} labelledBy="questions-title">
+              <h2 id="questions-title">Questions</h2>
               <Questions
                 questions={questions}
                 onPick={pickFromQuestion}
@@ -421,8 +456,9 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                 onAnswer={answerItem}
                 onAskAgain={askItAgain}
                 onCopied={() => motion.current?.gatherQuestions()}
-                onBlocked={setBlockedText}
+                onBlocked={(copy) => setBlockedText({ from: "questions", text: copy })}
               />
+              {blockedFrom("questions")}
               {replyDraft ? (
                 <ReplyForm
                   {...replyDraft}
@@ -438,6 +474,8 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                   {result.letters.length > 1 ? "Add another reply" : "Add their reply"}
                 </button>
               )}
+            </CrumpledPaper>
+            <div>
               <Checklist
                 key={run}
                 rows={rows}
@@ -447,22 +485,27 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                 onAdd={(words) => addNew(words, "deliverable")}
                 onRename={(id, words) => change(reword(items, id, words))}
                 onDelete={deleteRow}
-              />
-            </>
-          ) : (
-            <>
-              <p className="empty">{view === "loading" ? "They’ll be here in a moment." : "What to ask your client, most important first, ready to copy."}</p>
-              <ol className="questions questions--blank" aria-hidden="true">
-                {[1, 2, 3].map((rank) => <li key={rank}><span className="slip"><span className="slip__rank">{rank}</span><span className="slip__lines" /></span></li>)}
-              </ol>
-            </>
-          )}
-        </section>
+              >
+                <div className="copy-row">
+                  <CopyButton text={() => checklistText(items, result.hidden, result.done)} onBlocked={(copy) => setBlockedText({ from: "checklist", text: copy })}>Copy checklist</CopyButton>
+                </div>
+                {blockedFrom("checklist")}
+              </Checklist>
+              <Summary items={items} />
+            </div>
+          </div>
+        )}
       </main>
-      <p className={view === "loading" ? "reading" : "sr-only"} role="status">
-        {view === "loading" ? (loading === "slow" ? "Still reading. This can take up to a minute." : "Reading the message…") : ""}
-      </p>
       <Pen />
+      {TRANSITION === "book" ? (
+        <BookTransition phase={glyphPhase} slow={loading === "slow"} onStop={stop} />
+      ) : TRANSITION === "ripple" ? (
+        <RippleTransition phase={glyphPhase} slow={loading === "slow"} onStop={stop} />
+      ) : TRANSITION === "rays" ? (
+        <LightTransition phase={glyphPhase} slow={loading === "slow"} onStop={stop} />
+      ) : (
+        <GlyphTransition phase={glyphPhase} slow={loading === "slow"} onStop={stop} />
+      )}
     </div>
   );
 }
@@ -474,24 +517,5 @@ function UndoNote({ text, action, back, className, onDone, button }: UndoProps) 
     <p className={className} role="status">
       {text} <button type="button" ref={button} className="link" onClick={() => { back(); onDone(); }}>{action}</button>
     </p>
-  );
-}
-
-/** Shown before anything is pasted: what the three labels mean. */
-function Guide() {
-  const meanings = [
-    ["confirmed", "The client said it, and you’ll see their exact words."],
-    ["unclear", "They said it, but it could mean anything."],
-    ["missing", "They never said it, so there’s a gap to fill."],
-  ] as const;
-  return (
-    <ul className="cards guide">
-      {meanings.map(([status, meaning]) => (
-        <li key={status} className={`card card--${status}`}>
-          <span className="card__label"><span aria-hidden="true">{LABELS[status].icon}</span> {LABELS[status].word}</span>
-          <span className="guide__text">{meaning}</span>
-        </li>
-      ))}
-    </ul>
   );
 }
