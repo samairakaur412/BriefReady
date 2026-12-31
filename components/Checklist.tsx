@@ -10,6 +10,7 @@ export type DeadlineInfo = {
   resolvedISO: string | null;
   workedFrom: string | null;
   rulesOnly: boolean;
+  isUserPicked: boolean;
   hasConflict: boolean;
   onSentOnChange: (iso: string) => void;
   onPickDate: (iso: string) => void;
@@ -34,6 +35,7 @@ const ADDING = "new";
 export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, onRename, onDelete, children }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [removed, setRemoved] = useState<{ text: string; undo: () => void } | null>(null);
+  const [pickDraft, setPickDraft] = useState<string | null>(null);
   const count = useRef<HTMLParagraphElement>(null);
   const ticked = rows.filter(({ id }) => done.includes(id)).length;
 
@@ -88,47 +90,75 @@ export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, 
               !deadlineInfo.hasConflict && deadlineInfo.resolvedISO && !deadlineInfo.rulesOnly
                 ? formatDisplayDate(deadlineInfo.resolvedISO)
                 : value;
+            const showSentOn =
+              !deadlineInfo.hasConflict &&
+              (deadlineInfo.rulesOnly
+                ? !deadlineInfo.isUserPicked
+                : displayValue === null || deadlineInfo.resolvedISO !== null);
+            const showPick = !deadlineInfo.hasConflict && deadlineInfo.rulesOnly;
+            const pickValue = pickDraft ?? (deadlineInfo.resolvedISO ?? "");
+
             return (
-              <div key={title}>
+              <div key={title} className="details__deadline">
                 <dt>{title}</dt>
-                <dd className={displayValue === null ? "tbc" : undefined}>
-                  {displayValue ?? "TBC"}
-                  {!deadlineInfo.hasConflict && deadlineInfo.resolvedISO && deadlineInfo.workedFrom && (
-                    <p className="note" style={{ marginTop: "0.25rem" }}>
-                      Worked out from &ldquo;{deadlineInfo.workedFrom}&rdquo;, counted from {formatDisplayDate(deadlineInfo.sentOn)}
-                    </p>
-                  )}
-                  {!deadlineInfo.hasConflict && (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", marginTop: "0.5rem" }}>
-                      <label className="note" style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                        Message sent on
-                        <input
-                          type="date"
-                          key={deadlineInfo.sentOn}
-                          defaultValue={deadlineInfo.sentOn}
-                          onBlur={(e) => {
-                            const val = e.target.value;
-                            const year = Number(val.slice(0, 4));
-                            if (/^\d{4}-\d{2}-\d{2}$/.test(val) && year >= 2020 && val !== deadlineInfo.sentOn) {
-                              deadlineInfo.onSentOnChange(val);
-                            }
-                          }}
-                        />
-                      </label>
-                      {(deadlineInfo.rulesOnly || deadlineInfo.resolvedISO !== null) && (
-                        <label className="note" style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                          Pick a date
+                <dd>
+                  <span className={displayValue === null ? "tbc" : "details__date"}>
+                    {displayValue ?? "TBC"}
+                  </span>
+                  {!deadlineInfo.rulesOnly &&
+                    !deadlineInfo.hasConflict &&
+                    deadlineInfo.resolvedISO &&
+                    deadlineInfo.workedFrom && (
+                      <p className="note details__note">
+                        Worked out from &ldquo;{deadlineInfo.workedFrom}&rdquo;, counted from{" "}
+                        {formatDisplayDate(deadlineInfo.sentOn)}
+                      </p>
+                    )}
+                  {(showSentOn || showPick) && (
+                    <div className="details__inputs">
+                      {showSentOn && (
+                        <label className="note details__field">
+                          Message sent on
                           <input
                             type="date"
-                            defaultValue={deadlineInfo.rulesOnly ? (deadlineInfo.resolvedISO ?? "") : ""}
+                            key={deadlineInfo.sentOn}
+                            defaultValue={deadlineInfo.sentOn}
                             onBlur={(e) => {
                               const val = e.target.value;
                               const year = Number(val.slice(0, 4));
-                              if (/^\d{4}-\d{2}-\d{2}$/.test(val) && year >= 2020) {
-                                deadlineInfo.onPickDate(val);
+                              if (
+                                /^\d{4}-\d{2}-\d{2}$/.test(val) &&
+                                year >= 2020 &&
+                                val !== deadlineInfo.sentOn
+                              ) {
+                                deadlineInfo.onSentOnChange(val);
                               }
                             }}
                           />
+                        </label>
+                      )}
+                      {showPick && (
+                        <label className="note details__field">
+                          Pick a date
+                          <span className="details__pick">
+                            <input
+                              type="date"
+                              value={pickValue}
+                              onChange={(e) => setPickDraft(e.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="button"
+                              onClick={() => {
+                                const year = Number(pickValue.slice(0, 4));
+                                if (/^\d{4}-\d{2}-\d{2}$/.test(pickValue) && year >= 2020) {
+                                  deadlineInfo.onPickDate(pickValue);
+                                }
+                              }}
+                            >
+                              Save
+                            </button>
+                          </span>
                         </label>
                       )}
                     </div>
