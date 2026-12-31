@@ -185,3 +185,44 @@ export function checklistText(items: EditableItem[], hidden: readonly string[], 
     ...detailsFrom(items).map(({ title, value }) => `${title}: ${value ?? "TBC"}`),
   ].join("\n");
 }
+
+/**
+ * Sets or replaces the single user-picked deadline ("Launch date") in `items`.
+ * Replaces any existing user-picked deadline, or the unclear/missing "Launch date" it answers.
+ */
+export function pickDeadline(items: readonly EditableItem[], formattedDate: string): EditableItem[] {
+  const claim = `Launch date: ${formattedDate}`;
+  const existingIdx = items.findIndex(
+    (item) =>
+      (item.category === "decision" && item.claim === "Launch date") ||
+      (item.byUser === "decision" && item.decision === "Launch date"),
+  );
+
+  if (existingIdx !== -1) {
+    return items.map((item, idx) =>
+      idx === existingIdx
+        ? {
+            ...item,
+            claim,
+            status: "confirmed",
+            byUser: "decision",
+            decision: "Launch date",
+            reason: "Added by you.",
+          }
+        : item,
+    );
+  }
+
+  return [
+    ...items,
+    {
+      id: `user-date-${Date.now()}`,
+      category: "decision",
+      claim,
+      status: "confirmed",
+      reason: "Added by you.",
+      byUser: "decision",
+      decision: "Launch date",
+    },
+  ];
+}

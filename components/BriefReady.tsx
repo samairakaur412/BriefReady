@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import sample from "@/fixtures/sample.json";
 import { analyze } from "@/lib/analyzeClient";
-import { add, answer, answersToShow, applyReply, askAgain, briefFrom, checklistFrom, checklistText, detailsFrom, isSettled, relabel, remove, replyText, reword, type EditableItem, type Row } from "@/lib/edits";
+import { add, answer, answersToShow, applyReply, askAgain, briefFrom, checklistFrom, checklistText, detailsFrom, isSettled, pickDeadline, relabel, remove, replyText, reword, type EditableItem, type Row } from "@/lib/edits";
 import { choose } from "@/lib/conflicts";
 import { checkSampleReply, SAMPLE_REPLY } from "@/lib/sampleReply";
 import type { AnalyzeResponse, Item } from "@/lib/schema";
@@ -17,7 +17,7 @@ import { Checklist } from "./Checklist";
 import { CopyButton } from "./CopyButton";
 import { createDeskMotion, prefersCalm, type DeskMotion } from "./desk-motion";
 import { Letter } from "./Letter";
-import { localTodayISO, formatDisplayDate, resolveDate } from "@/lib/dates";
+import { localTodayISO, formatDisplayDate, resolveDate, findDeadlinePhrase } from "@/lib/dates";
 import { MAX_LENGTH, PasteSheet } from "./PasteSheet";
 import { BookTransition } from "./BookTransition";
 import { CrumpledPaper } from "./CrumpledPaper";
@@ -493,16 +493,22 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                 details={detailsFrom(items)}
                 done={result.done}
                 deadlineInfo={(() => {
-                  const dateItems = items.filter((i) => i.category === "date" && (i.status === "confirmed" || i.status === "unclear"));
-                  const hasConflict = dateItems.length > 1;
-                  const primaryDate = dateItems[0];
+                  const projectDates = items.filter(
+                    (i) =>
+                      (i.category === "date" && (i.status === "confirmed" || i.status === "unclear") && !/\bsend\b/i.test(i.claim)) ||
+                      (i.byUser === "decision" && i.decision === "Launch date"),
+                  );
+                  const hasConflict = projectDates.length > 1;
+                  const primaryDate = projectDates[0];
                   const letterIdx = primaryDate?.from ?? 0;
                   const sentOn = result.letterDates?.[letterIdx] ?? localTodayISO();
                   const letterText = result.letters[letterIdx] ?? "";
-                  const quote = primaryDate?.quote ?? "";
-                  const sentence = primaryDate?.evidenceStart !== undefined
-                    ? letterText.slice(Math.max(0, primaryDate.evidenceStart - 80), Math.min(letterText.length, (primaryDate.evidenceEnd ?? primaryDate.evidenceStart) + 80))
-                    : quote;
+                  const rulesPhrase = result.rulesOnly && !primaryDate ? findDeadlinePhrase(letterText) : null;
+                  const quote = primaryDate?.quote ?? rulesPhrase ?? "";
+                  const sentence =
+                    primaryDate?.evidenceStart !== undefined
+                      ? letterText.slice(Math.max(0, primaryDate.evidenceStart - 80), Math.min(letterText.length, (primaryDate.evidenceEnd ?? primaryDate.evidenceStart) + 80))
+                      : letterText || quote;
                   const resolvedISO = quote && !primaryDate?.byUser ? resolveDate(quote, sentence, sentOn) : null;
                   return {
                     sentOn,
@@ -519,21 +525,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                       setUndo({ text: `Changed message date to ${formatDisplayDate(iso)}`, action: "Undo date", back: () => setResult(prev) });
                     },
                     onPickDate: (iso: string) => {
-                      const formatted = formatDisplayDate(iso);
-                      const launchDecision = items.find((i) => i.category === "decision" && i.claim === "Launch date");
-                      if (launchDecision) {
-                        change(answer(items, launchDecision.id, formatted));
-                      } else if (primaryDate) {
-                        change(
-                          items.map((item) =>
-                            item.id === primaryDate.id
-                              ? { ...item, claim: formatted, status: "confirmed", byUser: "decision", decision: formatted }
-                              : item,
-                          ),
-                        );
-                      } else {
-                        change(add(items, `user-date-${Date.now()}`, formatted, "date"));
-                      }
+                      change(pickDeadline(items, formatDisplayDate(iso)));
                     },
                   };
                 })()}

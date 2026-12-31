@@ -142,3 +142,22 @@ describe("deadline wording variants", () => {
     expect(resolveDate("2 weeks after approval", "2 weeks after approval", start)).toBeNull();
   });
 });
+
+describe("false rejection fixes in resolveDate", () => {
+  it("does not reject valid deadlines when unrelated words appear elsewhere in the sentence", () => {
+    const start = "2026-12-31";
+    expect(resolveDate("in 2 weeks", "I need a website about dogs, deadline in 2 weeks", start)).toBe("2027-01-14");
+    expect(resolveDate("in 2 weeks", "a logo from you, deadline in 2 weeks", start)).toBe("2027-01-14");
+    expect(resolveDate("in 2 weeks", "3-4 posters, deadline in 2 weeks", start)).toBe("2027-01-14");
+    expect(resolveDate("in 2 weeks", "deadline in 2 weeks. Talk soon!", start)).toBe("2027-01-14");
+  });
+
+  it("still rejects ambiguous or event-relative phrases directly touching the date", () => {
+    const start = "2026-12-31";
+    expect(resolveDate("about 2 weeks", "about 2 weeks", start)).toBeNull();
+    expect(resolveDate("maybe in 2 weeks", "maybe in 2 weeks", start)).toBeNull();
+    expect(resolveDate("2-3 weeks", "2-3 weeks", start)).toBeNull();
+    expect(resolveDate("2 weeks after approval", "2 weeks after approval", start)).toBeNull();
+    expect(resolveDate("2 weeks of support", "2 weeks of support", start)).toBeNull();
+  });
+});

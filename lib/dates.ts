@@ -99,7 +99,7 @@ function parseCount(raw: string): number | null {
   return null;
 }
 
-const REJECT_PATTERNS = [
+const WORDING_REJECT_PATTERNS = [
   /\basap\b/i,
   /\bsoon\b/i,
   /\bnext\s+(?:week|month|year|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i,
@@ -112,6 +112,22 @@ const REJECT_PATTERNS = [
   /\b(?:after|following|from)\s+(?!now\b|today\b)[a-z]/i,
   /\bof\s+support\b/i,
 ];
+
+function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function hasTouchingDisqualifier(wording: string, sentence: string): boolean {
+  if (!sentence) return false;
+  const escaped = escapeRegex(wording);
+  // Check "about/around/roughly/approximately/maybe/perhaps/possibly" directly before the wording
+  const beforeRe = new RegExp(`\\b(?:about|around|roughly|approximately|maybe|perhaps|possibly)\\s+${escaped}`, "i");
+  if (beforeRe.test(sentence)) return true;
+  // Check "after/following/from <word>" or "of support" directly after the wording
+  const afterRe = new RegExp(`${escaped}\\s+(?:(?:after|following|from)\\s+(?!now\\b|today\\b)[a-z]|of\\s+support\\b)`, "i");
+  if (afterRe.test(sentence)) return true;
+  return false;
+}
 
 /**
  * Resolves a relative date wording (with its surrounding sentence) from `startDate`
@@ -130,10 +146,12 @@ export function resolveDate(
   const s = sentence.trim();
   if (!w) return null;
 
-  // Reject if either the wording or surrounding sentence contains disqualifying qualifiers or event-relative phrasing.
-  for (const pattern of REJECT_PATTERNS) {
-    if (pattern.test(w) || pattern.test(s)) return null;
+  // Reject if the wording itself contains disqualifying qualifiers or ranges,
+  // or if disqualifying words directly touch the wording in the sentence.
+  for (const pattern of WORDING_REJECT_PATTERNS) {
+    if (pattern.test(w)) return null;
   }
+  if (hasTouchingDisqualifier(w, s)) return null;
 
   const lower = w.toLowerCase();
 
@@ -166,4 +184,12 @@ export function resolveDate(
   }
 
   return null;
+}
+
+/** Finds a relative deadline phrase in raw message text for rules-only suggestion. */
+export function findDeadlinePhrase(text: string): string | null {
+  const m = /\b(?:(?:in|within)\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+(?:day|days|week|weeks|month|months)(?:\s+from\s+(?:now|today))?|(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+(?:day|days|week|weeks|month|months)\s+from\s+(?:now|today)|by\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|end\s+of\s+(?:this\s+)?month|tomorrow|today)\b/i.exec(
+    text,
+  );
+  return m ? m[0] : null;
 }
