@@ -48,7 +48,7 @@ const DECISIONS: { claim: string; settledBy: RegExp; onlyIf?: RegExp }[] = [
   {
     claim: "Launch date",
     settledBy:
-      /\b(deadline|due|asap|as soon as possible|soon|quickly|fast|urgent(ly)?|today|tomorrow|(mon|tues|wednes|thurs|fri|satur|sun)day|within \w+ (day|week|month)s?|in \w+ (day|week|month)s?|(next|this) (week|month|year))\b|\b\d{1,2}(st|nd|rd|th)?\s+(of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d/i,
+      /\b(deadline|due|asap|as soon as possible|soon|quickly|fast|urgent(ly)?|today|tomorrow|(mon|tues|wednes|thurs|fri|satur|sun)day|within \w+ (day|week|month)s?|in \w+ (day|week|month)s?|\w+ (day|week|month)s? from now|(next|this) (week|month|year))\b|\b\d{1,2}(st|nd|rd|th)?\s+(of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d/i,
   },
   {
     claim: "Budget",

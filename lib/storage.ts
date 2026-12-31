@@ -24,6 +24,7 @@ const answered = z.object({ question: z.string(), before: item, itemId: z.string
 const result = z
   .object({
     letters: z.array(z.string()).min(1),
+    letterDates: z.array(z.string()).optional(),
     isSample: z.boolean(),
     rulesOnly: z.boolean().optional(),
     items: z.array(item),

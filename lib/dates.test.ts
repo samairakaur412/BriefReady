@@ -1,0 +1,94 @@
+import { describe, it, expect } from "vitest";
+import { formatDisplayDate, resolveDate } from "./dates";
+import { verifyCandidate } from "./verifier";
+import { loadWork } from "./storage";
+
+describe("resolveDate", () => {
+  it("resolves relative dates from 31 December 2026", () => {
+    const start = "2026-12-31";
+    expect(formatDisplayDate(resolveDate("in 2 weeks", "Deadline in 2 weeks.", start)!)).toBe("14 January 2027");
+    expect(formatDisplayDate(resolveDate("in two weeks", "Deadline in two weeks.", start)!)).toBe("14 January 2027");
+    expect(formatDisplayDate(resolveDate("tomorrow", "Need it tomorrow.", start)!)).toBe("1 January 2027");
+    expect(formatDisplayDate(resolveDate("by Friday", "Need it by Friday.", start)!)).toBe("1 January 2027");
+  });
+
+  it("clamps month additions to the last day of the target month (31 Jan + 1 month = 28 Feb)", () => {
+    const res = resolveDate("in a month", "Launch in a month.", "2027-01-31");
+    expect(res).toBe("2027-02-28");
+    expect(formatDisplayDate(res!)).toBe("28 February 2027");
+  });
+
+  it("returns null for every ambiguous, range, working-day, or event-relative phrase", () => {
+    const start = "2026-12-31";
+    const nullCases = [
+      "ASAP",
+      "soon",
+      "next week",
+      "next Friday",
+      "a few weeks",
+      "2-3 weeks",
+      "about 2 weeks",
+      "around 2 weeks",
+      "roughly 2 weeks",
+      "5 working days",
+      "2 weeks after approval",
+      "2 weeks of support after launch",
+    ];
+    for (const phrase of nullCases) {
+      expect(resolveDate(phrase, phrase, start)).toBeNull();
+    }
+  });
+});
+
+describe("verifier date handling", () => {
+  it("confirms 'Deadline in 2 weeks' even when candidate.vague is true, while keeping 'ASAP' and 'maybe in 2 weeks' unclear", () => {
+    const confirmed = verifyCandidate(
+      "We need the deadline in 2 weeks.",
+      { category: "date", claim: "Deadline in 2 weeks", quote: "in 2 weeks", vague: true },
+      "c1",
+    );
+    expect(confirmed.status).toBe("confirmed");
+
+    const asap = verifyCandidate(
+      "We need it ASAP.",
+      { category: "date", claim: "ASAP", quote: "ASAP", vague: true },
+      "c2",
+    );
+    expect(asap.status).toBe("unclear");
+
+    const maybe = verifyCandidate(
+      "We need it maybe in 2 weeks.",
+      { category: "date", claim: "Maybe in 2 weeks", quote: "maybe in 2 weeks", vague: true },
+      "c3",
+    );
+    expect(maybe.status).toBe("unclear");
+  });
+});
+
+describe("storage backwards compatibility", () => {
+  it("loads old saved work without letterDates", () => {
+    const oldWork = {
+      draft: "Build a site",
+      replyDraft: null,
+      result: {
+        letters: ["Build a site"],
+        isSample: false,
+        items: [],
+        blocked: [],
+        done: [],
+        hidden: [],
+        edited: false,
+        answered: [],
+      },
+    };
+    const fakeStore = () => ({
+      getItem: () => JSON.stringify(oldWork),
+      setItem: () => {},
+      removeItem: () => {},
+    });
+    const loaded = loadWork(fakeStore);
+    expect(loaded).not.toBeNull();
+    expect(loaded?.result?.letters).toEqual(["Build a site"]);
+    expect(loaded?.result?.letterDates).toBeUndefined();
+  });
+});
