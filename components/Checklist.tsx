@@ -2,12 +2,24 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import type { Detail, Row } from "@/lib/edits";
+import { formatDisplayDate } from "@/lib/dates";
 import { WordingForm } from "./WordingForm";
+
+export type DeadlineInfo = {
+  sentOn: string;
+  resolvedISO: string | null;
+  workedFrom: string | null;
+  rulesOnly: boolean;
+  hasConflict: boolean;
+  onSentOnChange: (iso: string) => void;
+  onPickDate: (iso: string) => void;
+};
 
 type Props = {
   rows: Row[];
   details: Detail[];
   done: readonly string[];
+  deadlineInfo?: DeadlineInfo;
   onToggle: (id: string) => void;
   onAdd: (text: string) => void;
   onRename: (id: string, text: string) => void;
@@ -19,7 +31,7 @@ type Props = {
 
 const ADDING = "new";
 
-export function Checklist({ rows, details, done, onToggle, onAdd, onRename, onDelete, children }: Props) {
+export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, onRename, onDelete, children }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [removed, setRemoved] = useState<{ text: string; undo: () => void } | null>(null);
   const count = useRef<HTMLParagraphElement>(null);
@@ -70,9 +82,65 @@ export function Checklist({ rows, details, done, onToggle, onAdd, onRename, onDe
         <button type="button" className="link" data-edit={ADDING} onClick={() => setOpen(ADDING)}>Add a deliverable</button>
       )}
       <dl className="details">
-        {details.map(({ title, value }) => (
-          <div key={title}><dt>{title}</dt><dd className={value === null ? "tbc" : undefined}>{value ?? "TBC"}</dd></div>
-        ))}
+        {details.map(({ title, value }) => {
+          if (title === "Deadline" && deadlineInfo) {
+            const displayValue =
+              !deadlineInfo.hasConflict && deadlineInfo.resolvedISO && !deadlineInfo.rulesOnly
+                ? formatDisplayDate(deadlineInfo.resolvedISO)
+                : value;
+            return (
+              <div key={title}>
+                <dt>{title}</dt>
+                <dd className={displayValue === null ? "tbc" : undefined}>
+                  {displayValue ?? "TBC"}
+                  {!deadlineInfo.hasConflict && deadlineInfo.resolvedISO && deadlineInfo.workedFrom && (
+                    <p className="note" style={{ marginTop: "0.25rem" }}>
+                      Worked out from &ldquo;{deadlineInfo.workedFrom}&rdquo;, counted from {formatDisplayDate(deadlineInfo.sentOn)}
+                    </p>
+                  )}
+                  {!deadlineInfo.hasConflict && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", marginTop: "0.5rem" }}>
+                      <label className="note" style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+                        Message sent on
+                        <input
+                          type="date"
+                          key={deadlineInfo.sentOn}
+                          defaultValue={deadlineInfo.sentOn}
+                          onBlur={(e) => {
+                            const val = e.target.value;
+                            const year = Number(val.slice(0, 4));
+                            if (/^\d{4}-\d{2}-\d{2}$/.test(val) && year >= 2020 && val !== deadlineInfo.sentOn) {
+                              deadlineInfo.onSentOnChange(val);
+                            }
+                          }}
+                        />
+                      </label>
+                      {(deadlineInfo.rulesOnly || deadlineInfo.resolvedISO !== null) && (
+                        <label className="note" style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+                          Pick a date
+                          <input
+                            type="date"
+                            defaultValue={deadlineInfo.rulesOnly ? (deadlineInfo.resolvedISO ?? "") : ""}
+                            onBlur={(e) => {
+                              const val = e.target.value;
+                              const year = Number(val.slice(0, 4));
+                              if (/^\d{4}-\d{2}-\d{2}$/.test(val) && year >= 2020) {
+                                deadlineInfo.onPickDate(val);
+                              }
+                            }}
+                          />
+                        </label>
+                      )}
+                    </div>
+                  )}
+                </dd>
+              </div>
+            );
+          }
+          return (
+            <div key={title}><dt>{title}</dt><dd className={value === null ? "tbc" : undefined}>{value ?? "TBC"}</dd></div>
+          );
+        })}
       </dl>
       {children}
     </section>

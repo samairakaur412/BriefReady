@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { GlyphPhase } from "./GlyphTransition";
+type GlyphPhase = "hidden" | "in" | "hold" | "out";
 
 type Props = { phase: GlyphPhase; slow: boolean; onStop: () => void };
 

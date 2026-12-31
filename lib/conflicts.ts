@@ -21,7 +21,7 @@ const GENERAL = new Set(
   ("ready done finish finished complete completed deliver delivered delivery final due before within until till latest " +
     "week weeks day days month months end next this rupees rupee rs inr usd dollar dollars euros pounds around about max maximum " +
     "total upto up price amount cost pay than more less only january february march april may june july august september october " +
-    "november december jan feb mar apr jun jul aug sept sep oct nov dec monday tuesday wednesday thursday friday saturday sunday today tomorrow k lakh lakhs")
+    "november december jan feb mar apr jun jul aug sept sep oct nov dec monday tuesday wednesday thursday friday saturday sunday today tomorrow now k lakh lakhs")
     .split(" "),
 );
 const MONTH_OR_DAY = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\w+day|today|tomorrow|tonight)$/;

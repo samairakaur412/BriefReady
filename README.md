@@ -17,7 +17,7 @@ Built by Team WE BYTE.
    - **Missing:** an important decision the client never mentioned
    - **Blocked:** the AI suggested it without support from the message
 5. The user gets questions for the client, a brief and a checklist.
-6. The user can edit the result: answer questions, add the client's reply, see and change earlier answers, reword, relabel, add or remove items. Their words are always marked as theirs, and the brief, questions and checklist update.
+6. The user can edit the result: answer questions, add the client's reply, see and change earlier answers, reword, relabel, add or remove items, and adjust message/deadline dates via the checklist date pickers (relative phrases like "in 2 weeks" are worked out automatically). Their words are always marked as theirs, and the brief, questions and checklist update.
 
 The AI only suggests. Plain, tested code decides the label.
 
@@ -48,7 +48,7 @@ Create a file named `.env.local` with your own Gemini key:
 GEMINI_API_KEY=your_key_here
 ```
 
-Without a key, "Try a sample" still works, but checking your own message shows an error. To use other models, add `GEMINI_MODEL` and `GEMINI_FALLBACK_MODELS`.
+Without a key (or if the AI is busy after automatic retries), "Try a sample" still works, and checking your own message falls back to rules-only mode to flag vague words and gaps. To use other models, add `GEMINI_MODEL` and `GEMINI_FALLBACK_MODELS`.
 
 Then run:
 

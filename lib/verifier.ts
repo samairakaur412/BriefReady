@@ -1,5 +1,6 @@
 import type { Candidate, Item } from "./schema";
 import { findVagueTerms } from "./gapAnalysis";
+import { localTodayISO, resolveDate } from "./dates";
 import { hideNames } from "./names";
 
 // ---------- Finding the quote ----------
@@ -222,7 +223,12 @@ export function verifyCandidate(
   }
 
   if (candidate.vague) {
-    return { ...item, status: "unclear", reason: "This wording can mean different things." };
+    const canResolveDate =
+      category === "date" &&
+      resolveDate(quoteText, request.slice(Math.max(0, (item.evidenceStart ?? 0) - 80), Math.min(request.length, (item.evidenceEnd ?? quoteText.length) + 80)), localTodayISO()) !== null;
+    if (!canResolveDate) {
+      return { ...item, status: "unclear", reason: "This wording can mean different things." };
+    }
   }
 
   return { ...item, status: "confirmed", reason: "Found in the client's exact words." };
