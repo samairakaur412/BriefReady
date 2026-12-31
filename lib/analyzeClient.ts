@@ -1,4 +1,4 @@
-import type { AnalyzeResponse, ErrorResponse } from "./schema";
+import type { AnalyzeResponse, ErrorResponse, ReplyContext } from "./schema";
 
 /** The route may run for 60 seconds, so this only catches a lost connection. */
 const GIVE_UP_MS = 65_000;
@@ -7,12 +7,12 @@ const KEPT = "Your text is still here.";
 export type CheckResult = { ok: true; data: AnalyzeResponse } | { ok: false; message: string };
 
 /** Sends the message to our own API. It never throws, and never makes up a result. */
-export async function analyze(request: string, signal: AbortSignal): Promise<CheckResult> {
+export async function analyze(request: string, signal: AbortSignal, context?: ReplyContext): Promise<CheckResult> {
   try {
     const response = await fetch("/api/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ request }),
+      body: JSON.stringify({ request, context }),
       signal: AbortSignal.any([signal, AbortSignal.timeout(GIVE_UP_MS)]),
     });
     const body: unknown = await response.json().catch(() => null);

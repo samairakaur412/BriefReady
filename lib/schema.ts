@@ -6,7 +6,24 @@ export const AnalyzeRequestSchema = z.object({
     .string()
     .max(5000, "Please keep the request under 5,000 characters.")
     .refine((text) => text.trim().length > 0, "Please paste a client request."),
+  // Only with a reply: what the client wrote before, and the questions they are answering
+  context: z
+    .object({
+      earlier: z.string().max(20000),
+      open: z.array(z.object({ id: z.string().min(1).max(200), question: z.string().max(600) })).max(12),
+    })
+    .optional(),
 });
+export type ReplyContext = NonNullable<z.infer<typeof AnalyzeRequestSchema>["context"]>;
+
+/** The decisions every job needs. The AI may say which one a point settles. */
+export const DecisionSchema = z.enum([
+  "Launch date",
+  "Budget",
+  "Who supplies the content",
+  "Full list of pages",
+  "Who approves the finished work",
+]);
 
 // 2. What Gemini gives us (only a proposal, never trusted)
 export const CategorySchema = z.enum([
@@ -25,6 +42,11 @@ export const CandidateSchema = z.object({
   quote: z.string(),
   // The AI thinks this could mean different things. It can only make a label more careful.
   vague: z.boolean().optional().catch(undefined),
+  settles: DecisionSchema.optional().catch(undefined),
+  // What to ask the client if this is unclear. It is checked in verifier.ts before anyone sees it.
+  question: z.string().optional().catch(undefined),
+  // In a reply: the number of the open question this answers
+  answers: z.number().int().optional().catch(undefined),
 });
 
 export const ExtractionSchema = z.object({
@@ -47,6 +69,9 @@ export type Item = {
   quote?: string; // missing items have no quote
   evidenceStart?: number; // position in the ORIGINAL text
   evidenceEnd?: number;
+  settles?: z.infer<typeof DecisionSchema>; // the decision this point answers
+  ask?: string; // a question written for this message
+  answers?: string; // in a reply: the id of the item it answers
 };
 
 export type Question = {

@@ -1,6 +1,6 @@
 import type { Candidate, Item } from "./schema";
 import { findVagueTerms } from "./gapAnalysis";
-import { localTodayISO, resolveDate } from "./dates";
+import { localTodayISO, resolveDate, wrongWeekday } from "./dates";
 import { hideNames } from "./names";
 
 // ---------- Finding the quote ----------
@@ -113,12 +113,14 @@ const NEUTRAL = new Set(
   ("a an the of for to in on with and or by at from as is are be will must should " +
     "can we i our my their it its this that they client user users needs need needed wants " +
     "want required require include includes including have has provide provides provided " +
-    "supply supplies send sends build create make new site website web page pages feature " +
+    "supply supplies give gives gave giving send sends build create make new site website web page pages feature " +
     "section deadline date launch live budget design style style no not without do does")
     .split(" "),
 );
 
-const stem = (word: string) => word.replace(/(ies|ing|es|ed|s|y)$/, "");
+const PICTURES = /^(pics?|pictures?|photos?|photographs?|images?)$/;
+// "give", "gives" and "giving" are one word, and so are "pics" and "photos"
+const stem = (word: string) => (PICTURES.test(word) ? "picture" : word.replace(/(ies|ing|es|ed|e|s|y)$/, ""));
 
 export function contentWords(text: string) {
   return (simplify(text).clean.match(/[\p{L}\p{N}]+/gu) ?? []).filter(
@@ -144,6 +146,16 @@ export function addedWords(claim: string, quote: string) {
       !quoted.has(stem(word)) &&
       !numbersAndDates(word).some((n) => quotedNumbers.has(n)),
   );
+}
+
+// ---------- Questions the AI wrote ----------
+
+/** Shown only if it is one short question and every number in it is the client's own. */
+export function safeQuestion(question: string | undefined, clientWords: string): string | undefined {
+  const text = question?.replace(/\s+/g, " ").trim() ?? "";
+  if (text.length < 10 || text.length > 240 || !text.endsWith("?") || /https?:|www\./i.test(text)) return undefined;
+  const said = numbersAndDates(clientWords);
+  return numbersAndDates(text).every((value) => said.includes(value)) ? text : undefined;
 }
 
 // ---------- The decision ----------
@@ -173,6 +185,7 @@ export function verifyCandidate(
     quote: request.slice(found.start, found.end), // the client's exact words
     evidenceStart: found.start,
     evidenceEnd: found.end,
+    ...(candidate.settles ? { settles: candidate.settles } : {}),
   };
 
   const inQuote = numbersAndDates(quote);
@@ -214,7 +227,16 @@ export function verifyCandidate(
     return { ...item, status: "unclear", reason: "This wording can mean different things." };
   }
 
+  if (category === "date") {
+    const reason = wrongWeekday(item.quote);
+    if (reason) return { ...item, status: "unclear", reason };
+  }
+
   const added = addedWords(claim, item.quote);
+  // Who does something: the client's own words say it best, so use those instead of the AI's
+  if (added.length > 0 && category === "responsibility" && candidate.settles && !candidate.vague) {
+    return { ...item, claim: item.quote.replace(/\s+/g, " "), status: "confirmed", reason: "Found in the client's exact words." };
+  }
   if (added.length > 0) {
     return {
       ...item, status: "unclear",

@@ -1,6 +1,7 @@
 import { conflictQuestion, isConflict } from "./conflicts";
 import { questionsFrom, type EditableItem } from "./edits";
 import { buildQuestions } from "./questionnaire";
+import { NOT_SURE_ALL } from "./gapAnalysis";
 import type { AnalyzeResponse, Item, Question } from "./schema";
 
 export type Segment = {
@@ -43,6 +44,22 @@ const UNCLEAR: Partial<Record<Item["category"], (quote: string) => [ask: string,
   budget: (quote) => [`You wrote “${quote}”. What amount do you have in mind?`, "Which options fit, before you plan them."],
 };
 
+/** The other kinds. The point itself decides how to ask. */
+function askAbout(item: Item): [ask: string, why: string] | undefined {
+  const quote = (item.quote ?? "").replace(/\s+/g, " ").trim();
+  if (!quote) return undefined;
+  if (item.reason === "The client sounds unsure about this.") return [`You wrote “${quote}”. Should this be included or left out?`, "Whether to plan and price it."];
+  if (item.reason === NOT_SURE_ALL) return [`You wrote “${quote}”. Is that the total budget for this project?`, "Which options fit, before you plan them."];
+  if (/^\W*(etc)\W*$/i.test(quote)) return ["You ended a list with “etc”. What else should be on it?", "How much there is to make."];
+  if (/\ba few\b/i.test(quote)) return [`You wrote “${quote}”. How many exactly?`, "How much there is to make."];
+  if (item.category === "date" && / is (a \w+day|not a real date)\.$/.test(item.reason)) return [`You wrote “${quote}”, but ${item.reason.replace(/\.$/, "")}. Which date is right?`, "When to start, and whether the date is realistic."];
+  if (UNCLEAR[item.category]) return UNCLEAR[item.category]?.(quote);
+  if (item.category === "feature") return [`You asked for “${quote}”. What should it do for the person using it?`, "How it should work, and how long it takes to build."];
+  if (item.category === "deliverable") return [`You asked for “${quote}”. What should it include?`, "How much there is to make."];
+  if (item.category === "responsibility") return [`You wrote “${quote}”. Who will do this, and by when?`, "Who is waiting for whom."];
+  return [`You wrote “${quote}”. What does that mean for this project?`, "What to plan for."];
+}
+
 export type AskedQuestion = Question & { itemId?: string };
 
 /**
@@ -50,7 +67,8 @@ export type AskedQuestion = Question & { itemId?: string };
  * natural words here. Any other sentence it writes is shown exactly as it is.
  */
 export function questionsToShow(items: EditableItem[]): AskedQuestion[] {
-  const all = questionsFrom(items);
+  // Budgets that disagree share one question, so they must not use up the places of other questions
+  const all = questionsFrom(items.filter((item) => !isConflict(item) || conflictQuestion(item, items)));
   const once = all.filter((question, i) => all.findIndex((other) => other.text === question.text) === i);
   return once.flatMap((question) => {
     const item = items.find((one) => buildQuestions(one.status === "unclear" ? [one] : [], one.status === "missing" ? [one] : [])[0]?.text === question.text);
@@ -60,7 +78,8 @@ export function questionsToShow(items: EditableItem[]): AskedQuestion[] {
       return ask ? { ...question, ...ask, itemId: item.id } : [];
     }
     const general = question.text.startsWith("Please confirm:") || question.text.endsWith("Can you be more specific?");
-    const natural = item.status === "missing" ? MISSING[item.claim] : UNCLEAR[item.category]?.(item.quote ?? "");
+    const usual = item.status === "missing" ? MISSING[item.claim] : askAbout(item);
+    const natural = usual && item.ask ? [item.ask, usual[1]] : usual;
     return general && natural ? { ...question, text: natural[0], reason: natural[1], itemId: item.id } : { ...question, itemId: item.id };
   });
 }

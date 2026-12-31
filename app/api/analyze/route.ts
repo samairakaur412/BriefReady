@@ -29,11 +29,12 @@ export async function POST(req: Request) {
     );
   }
 
-  const { request } = input.data;
+  const { request, context } = input.data;
   // If the AI is busy, our own rules still find vague words and gaps, and the page says so.
-  const extraction = await tryAI(() => extractCandidates(request));
-  const gaps = analyzeGaps(request, extraction?.candidates ?? [], extraction?.names);
+  const extraction = await tryAI(() => extractCandidates(request, context));
+  const gaps = analyzeGaps(request, extraction?.candidates ?? [], extraction?.names, context);
   if (extraction && gaps.confirmed.length === 0 && gaps.unclear.length === 0) {
+    if (context) return fail("We couldn't find an answer in this reply. Please check that you pasted the right message.", 422);
     return fail("We couldn't find a project request in this. Please check that you pasted the right message.", 422);
   }
 

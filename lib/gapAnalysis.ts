@@ -1,7 +1,8 @@
-import { settle } from "./conflicts";
+import { kindOf, settle } from "./conflicts";
+import { findAmounts, isRange } from "./money";
 import type { Candidate, Item } from "./schema";
 import { hideNames } from "./names";
-import { verifyCandidate } from "./verifier";
+import { numbersAndDates, safeQuestion, verifyCandidate } from "./verifier";
 
 // ---------- Vague words ----------
 
@@ -57,7 +58,8 @@ const DECISIONS: { claim: string; settledBy: RegExp; onlyIf?: RegExp }[] = [
   {
     claim: "Who supplies the content",
     settledBy:
-      /\b(i|we|you|they)(['’]ll| will| can| have)?\s+(\w+\s+)?(send|provide|supply|share|write|give)\b/i,
+      // The thing must be named, so "I will give 5k" is not about photos
+      /\b(i|we|you|they|client|ill)(['’]ll| will| can| have)?\s+(\w+\s+)?(send|provide|supply|share|write|give)s?\b[^.!?\n]{0,60}\b(content|text|words|copy|writing|writeups?|pics?|pictures?|photos?|images?|videos?|logos?|materials?|details|info|information|data|menu|files|assets|everything|it|them|all)\b/i,
   },
   {
     claim: "Full list of pages",
@@ -87,7 +89,49 @@ function findMissing(request: string): Omit<Item, "id">[] {
 const sameClaim = (claim: string) =>
   claim.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").replace(/^\s*(a|an|the)\s+/, "").trim();
 
-export function analyzeGaps(request: string, candidates: Candidate[], names: readonly string[] = []) {
+/**
+ * People often name more than one amount: "I have 10k, but my boss said 5k". If the AI lists only
+ * the first, the brief would confirm the wrong budget, so every amount it skipped is added here.
+ */
+function addSkippedAmounts(request: string, text: string, items: Item[]) {
+  const amounts = findAmounts(text);
+  const live = items.filter((i) => i.status !== "blocked" && i.evidenceStart !== undefined);
+  const covering = ({ start, end }: { start: number; end: number }) =>
+    live.filter((i) => i.evidenceStart! <= start && end <= i.evidenceEnd!);
+  for (const [n, amount] of amounts.entries()) {
+    const inside = covering(amount);
+    for (const item of inside) {
+      // "Boss said 5k" is about the budget, whatever the AI called it
+      if (item.category === "constraint" || item.category === "responsibility") Object.assign(item, { category: "budget", settles: "Budget" });
+    }
+    const before = amounts[n - 1];
+    const after = amounts[n + 1];
+    const partOfRange = (before && isRange(text.slice(before.end, amount.start))) || (after && isRange(text.slice(amount.end, after.start)));
+    if (inside.length > 0 || partOfRange) continue;
+    const { start, end } = amount.clause;
+    // The same amount said twice is still one budget
+    const value = numbersAndDates(text.slice(amount.start, amount.end))[0];
+    if (items.some((i) => kindOf(i) === "budget" && numbersAndDates(i.quote ?? "").includes(value))) continue;
+    const quote = request.slice(start, end);
+    items.push({
+      id: `item-${items.length + 1}`,
+      category: "budget",
+      claim: quote.replace(/\s+/g, " "),
+      status: "unclear",
+      quote,
+      reason: NOT_SURE_ALL,
+      evidenceStart: start,
+      evidenceEnd: end,
+      settles: "Budget",
+    });
+  }
+}
+
+export const NOT_SURE_ALL = "This may not be the whole budget.";
+
+type Extra = { earlier?: string; open?: readonly { id: string }[] };
+
+export function analyzeGaps(request: string, candidates: Candidate[], names: readonly string[] = [], { earlier = "", open = [] }: Extra = {}) {
   const text = hideNames(request, names); // same length, so positions match the original
   const items: Item[] = [];
   const seen = new Set<string>();
@@ -95,7 +139,11 @@ export function analyzeGaps(request: string, candidates: Candidate[], names: rea
     const key = sameClaim(candidate.claim);
     if (seen.has(key)) continue; // the AI sometimes repeats itself
     seen.add(key);
-        const item = verifyCandidate(request, candidate, `item-${items.length + 1}`, names);
+    const item = verifyCandidate(request, candidate, `item-${items.length + 1}`, names);
+    const answers = candidate.answers === undefined ? undefined : open[candidate.answers - 1]?.id;
+    if (answers && item.status !== "blocked") item.answers = answers;
+    const ask = item.status === "unclear" ? safeQuestion(candidate.question, `${earlier}\n${request}`) : undefined;
+    if (ask) item.ask = ask;
     // Two vague points from the same words, such as "Simple app" and "Simple", are one point
     const repeated = items.some(
       (i) => i.status === "unclear" && i.reason === item.reason && item.reason.startsWith("This wording") &&
@@ -103,6 +151,8 @@ export function analyzeGaps(request: string, candidates: Candidate[], names: rea
     );
     if (!repeated) items.push(item);
   }
+
+  addSkippedAmounts(request, text, items);
 
   // Our own word list runs even if the AI forgot a vague word.
   // Each word is asked about once, however often the client repeats it.
@@ -133,6 +183,7 @@ export function analyzeGaps(request: string, candidates: Candidate[], names: rea
   for (const missing of findMissing(text)) {
     if (missing.claim === "Budget" && hasBudget) continue;
     if (missing.claim === "Launch date" && hasDate) continue;
+    if (items.some((i) => i.settles === missing.claim && i.status !== "blocked")) continue;
     items.push({ id: `item-${items.length + 1}`, ...missing });
   }
 

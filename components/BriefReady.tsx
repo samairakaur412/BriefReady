@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import sample from "@/fixtures/sample.json";
 import { analyze } from "@/lib/analyzeClient";
-import { add, answer, answersToShow, applyReply, askAgain, briefFrom, checklistFrom, checklistText, detailsFrom, isSettled, relabel, remove, replyText, reword, type EditableItem, type Row } from "@/lib/edits";
+import { add, addKnown, answer, answersToShow, applyReply, askAgain, briefFrom, checklistFrom, checklistText, detailsFrom, isSettled, relabel, remove, replyText, reword, type EditableItem, type Row } from "@/lib/edits";
 import { choose } from "@/lib/conflicts";
 import { checkSampleReply, SAMPLE_REPLY } from "@/lib/sampleReply";
 import type { AnalyzeResponse, Item } from "@/lib/schema";
@@ -295,7 +295,8 @@ function Desk({ saved }: { saved: SavedWork | null }) {
     request.current = current;
     setReplyDraft({ text: words, error: null, state: "reading" });
     const slow = setTimeout(() => setReplyDraft((draft) => draft && { ...draft, state: "slow" }), 6000);
-    const found = await analyze(words, current.signal);
+    const open = questions.flatMap(({ itemId, text: question }) => (itemId ? [{ id: itemId, question: question.slice(0, 600) }] : []));
+    const found = await analyze(words, current.signal, { earlier: (result?.letters ?? []).join("\n\n").slice(-20_000), open });
     clearTimeout(slow);
     if (current.signal.aborted) return;
     if (found.ok && found.data.rulesOnly) fail("The AI is busy right now. Your text is still here. Try again in a minute.");
@@ -316,6 +317,13 @@ function Desk({ saved }: { saved: SavedWork | null }) {
     setUndo(null);
   }
   const change = (next: EditableItem[]) => { if (next !== items) update({ items: next }); };
+  /** Typed under the brief. If it answers an open question, it is kept as that answer. */
+  function addToBrief(words: string) {
+    if (!result) return;
+    const { items: next, answers } = addKnown(items, `yours-${crypto.randomUUID()}`, words);
+    const question = answers && questionFor(answers.id);
+    if (next !== items) update({ items: next, answered: answers && question ? [...result.answered, { question, before: answers, itemId: answers.id }] : result.answered });
+  }
   const addNew = (words: string, category: Item["category"]) => change(add(items, `yours-${crypto.randomUUID()}`, words, category));
 
   /** Also changes an answer already given: it starts again from the item as it was when asked. */
@@ -443,7 +451,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
               </ul>
               {undo?.action === "Undo" && <UndoNote {...undo} className="note removed" button={undoButton} onDone={() => { setUndo(null); briefTitle.current?.focus(); }} />}
               {adding ? (
-                <WordingForm start="" label="Something you know, in your words" action="Add to brief" onSave={(words) => { addNew(words, "constraint"); closeAdding(); }} onCancel={closeAdding} />
+                <WordingForm start="" label="Something you know, in your words" action="Add to brief" onSave={(words) => { addToBrief(words); closeAdding(); }} onCancel={closeAdding} />
               ) : (
                 <button type="button" ref={addButton} className="link add" onClick={() => { setAdding(true); setSelected(null); }}>Add an item</button>
               )}

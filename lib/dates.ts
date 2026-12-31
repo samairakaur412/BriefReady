@@ -167,3 +167,18 @@ export function resolveDate(
 
   return null;
 }
+
+/** "Sat 3rd Jan 27" can't be right, because that day is a Sunday. Only checked when the year is given. */
+export function wrongWeekday(text: string): string | null {
+  const lower = text.toLowerCase();
+  const day = /\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/.exec(lower)?.[1];
+  const date = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+'?(20\d{2}|\d{2})\b/.exec(lower);
+  if (!day || !date) return null;
+  const month = MONTHS.findIndex((name) => name.toLowerCase().startsWith(date[2])) + 1;
+  const year = date[3].length === 2 ? `20${date[3]}` : date[3];
+  const iso = `${year}-${String(month).padStart(2, "0")}-${date[1].padStart(2, "0")}`;
+  const real = parseISODate(iso);
+  if (!real) return `${date[1]} ${MONTHS[month - 1]} ${year} is not a real date.`;
+  const name = Object.keys(WEEKDAYS)[real.getDay()];
+  return name.startsWith(day) ? null : `${formatDisplayDate(iso)} is a ${name[0].toUpperCase()}${name.slice(1)}.`;
+}
