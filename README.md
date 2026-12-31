@@ -88,4 +88,4 @@ Run the tests with `npm test`.
 
 ## AI and tools disclosure
 
-Claude (Anthropic) helped plan the project and wrote starter code for the API, the checking rules and the tests, and helped draft this README. The team reviewed and tested the code. The project was started with `create-next-app`. The website screens and the Gemini integration are carried over from an earlier version of BriefReady made by Ishita with Claude Code, then adapted to this project's API.
+Claude (Anthropic) helped plan the project and wrote starter code for the API, the checking rules and the tests, and helped draft this README. The team reviewed and tested the code. The project was started with `create-next-app`. The website screens and the Gemini integration were made by Ishita with Claude Code.
