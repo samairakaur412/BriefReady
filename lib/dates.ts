@@ -154,7 +154,7 @@ export function resolveDate(
   }
 
   const qtyMatch = /^(?:(?:in|within)\s+)?(a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+(day|days|week|weeks|month|months)(?:\s+from\s+(?:now|today))?$/i.exec(
-    lower.replace(/^(?:deadline|launch|due)\s+/i, ""),
+    lower.replace(/^(?:(?:the|my|our|deadline|launch|due|delivery|need|needed|want|it|is|ready|done|finished|exactly|only|just)\b[\s:]*)+/i, "").replace(/\s+(?:only|time|max)$/i, "").replace(/[.!]+$/, ""),
   );
   if (qtyMatch) {
     const n = parseCount(qtyMatch[1]);
