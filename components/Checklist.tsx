@@ -8,12 +8,10 @@ import { WordingForm } from "./WordingForm";
 export type DeadlineInfo = {
   sentOn: string;
   resolvedISO: string | null;
-  savedISO?: string | null;
   workedFrom: string | null;
   rulesOnly: boolean;
   isUserPicked: boolean;
   hasConflict: boolean;
-  undoDate?: { text: string; onUndo: () => void } | null;
   onSentOnChange: (iso: string) => void;
   onPickDate: (iso: string) => void;
 };
@@ -98,7 +96,7 @@ export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, 
                 ? !deadlineInfo.isUserPicked
                 : displayValue === null || deadlineInfo.resolvedISO !== null);
             const showPick = !deadlineInfo.hasConflict && deadlineInfo.rulesOnly;
-            const pickValue = pickDraft ?? deadlineInfo.savedISO ?? (deadlineInfo.resolvedISO ?? "");
+            const pickValue = pickDraft ?? (deadlineInfo.resolvedISO ?? "");
 
             return (
               <div key={title} className="details__deadline">
@@ -155,7 +153,6 @@ export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, 
                                 const year = Number(pickValue.slice(0, 4));
                                 if (/^\d{4}-\d{2}-\d{2}$/.test(pickValue) && year >= 2020) {
                                   deadlineInfo.onPickDate(pickValue);
-                                  setPickDraft(null);
                                 }
                               }}
                             >
@@ -165,21 +162,6 @@ export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, 
                         </label>
                       )}
                     </div>
-                  )}
-                  {deadlineInfo.undoDate && (
-                    <p className="note details__note" role="status">
-                      {deadlineInfo.undoDate.text}.{" "}
-                      <button
-                        type="button"
-                        className="link"
-                        onClick={() => {
-                          deadlineInfo.undoDate?.onUndo();
-                          setPickDraft(null);
-                        }}
-                      >
-                        Undo
-                      </button>
-                    </p>
                   )}
                 </dd>
               </div>
