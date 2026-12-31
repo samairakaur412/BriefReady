@@ -127,3 +127,18 @@ describe("deadline conflict and replacement", () => {
     expect(updated[0].claim).toBe("20 January 2027");
   });
 });
+
+describe("deadline wording variants", () => {
+  it("resolves deadline wording variants from 2026-12-31 and rejects ambiguous ones", () => {
+    const start = "2026-12-31";
+    expect(resolveDate("deadline is exactly 2 weeks", "deadline is exactly 2 weeks", start)).toBe("2027-01-14");
+    expect(resolveDate("deadline is 2 weeks", "deadline is 2 weeks", start)).toBe("2027-01-14");
+    expect(resolveDate("need it in 2 weeks", "need it in 2 weeks", start)).toBe("2027-01-14");
+    expect(resolveDate("2 weeks only", "2 weeks only", start)).toBe("2027-01-14");
+
+    expect(resolveDate("deadline is about 2 weeks", "deadline is about 2 weeks", start)).toBeNull();
+    expect(resolveDate("2-3 weeks", "2-3 weeks", start)).toBeNull();
+    expect(resolveDate("deadline is not 2 weeks", "deadline is not 2 weeks", start)).toBeNull();
+    expect(resolveDate("2 weeks after approval", "2 weeks after approval", start)).toBeNull();
+  });
+});

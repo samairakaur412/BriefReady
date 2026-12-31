@@ -517,6 +517,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                     resolvedISO,
                     workedFrom: quote || null,
                     rulesOnly: Boolean(result.rulesOnly),
+                    isUserPicked: Boolean(primaryDate?.byUser),
                     hasConflict,
                     onSentOnChange: (iso: string) => {
                       const prev = result;
