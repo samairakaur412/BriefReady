@@ -147,6 +147,10 @@ export function analyzeGaps(request: string, candidates: Candidate[], names: rea
     if (seen.has(key)) continue; // the AI sometimes repeats itself
     seen.add(key);
     const item = verifyCandidate(request, candidate, `item-${items.length + 1}`, names);
+        // "Modern Bakery" is only a name, so it is never a style or a deadline, whatever the AI called it
+    const words = item.quote ?? "";
+    const onlyName = /^x+$/.test(text.slice(item.evidenceStart, item.evidenceEnd)) && findVagueTerms(words).length > 0;
+    if (onlyName && (item.category === "style" || item.category === "date")) continue;
     const answers = candidate.answers === undefined ? undefined : open[candidate.answers - 1]?.id;
     if (answers && item.status !== "blocked") item.answers = answers;
     const ask = item.status === "unclear" ? safeQuestion(candidate.question, `${earlier}\n${request}`) : undefined;
