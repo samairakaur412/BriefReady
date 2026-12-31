@@ -227,3 +227,31 @@ export function pickDeadline(items: readonly EditableItem[], formattedDate: stri
     },
   ];
 }
+
+/**
+ * Shared project deadline selector used by `detailsFrom()` and `BriefReady.tsx`.
+ * If a user-picked deadline exists, it wins with no conflict.
+ * If there is only one date item and at most one deliverable, it is treated as the project deadline.
+ */
+export function projectDeadline(items: readonly EditableItem[]): {
+  primary: EditableItem | undefined;
+  hasConflict: boolean;
+} {
+  const userPicked = items.find((i) => i.byUser === "decision" && i.decision === "Launch date");
+  if (userPicked) return { primary: userPicked, hasConflict: false };
+
+  const allDates = items.filter(
+    (i) => i.category === "date" && (i.status === "confirmed" || i.status === "unclear"),
+  );
+  const projectDates = allDates.filter((i) => kindOf(i) === "date");
+  if (projectDates.length > 0) {
+    return { primary: projectDates[0], hasConflict: projectDates.length > 1 };
+  }
+
+  const deliverables = items.filter((i) => i.category === "deliverable" && i.status !== "blocked");
+  if (allDates.length === 1 && deliverables.length <= 1) {
+    return { primary: allDates[0], hasConflict: false };
+  }
+
+  return { primary: undefined, hasConflict: false };
+}

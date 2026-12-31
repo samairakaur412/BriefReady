@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import sample from "@/fixtures/sample.json";
 import { analyze } from "@/lib/analyzeClient";
-import { add, answer, answersToShow, applyReply, askAgain, briefFrom, checklistFrom, checklistText, detailsFrom, isSettled, pickDeadline, relabel, remove, replyText, reword, type EditableItem, type Row } from "@/lib/edits";
+import { add, answer, answersToShow, applyReply, askAgain, briefFrom, checklistFrom, checklistText, detailsFrom, isSettled, pickDeadline, projectDeadline, relabel, remove, replyText, reword, type EditableItem, type Row } from "@/lib/edits";
 import { choose } from "@/lib/conflicts";
 import { checkSampleReply, SAMPLE_REPLY } from "@/lib/sampleReply";
 import type { AnalyzeResponse, Item } from "@/lib/schema";
@@ -17,7 +17,6 @@ import { Checklist } from "./Checklist";
 import { CopyButton } from "./CopyButton";
 import { createDeskMotion, prefersCalm, type DeskMotion } from "./desk-motion";
 import { Letter } from "./Letter";
-import { kindOf } from "@/lib/conflicts";
 import { localTodayISO, formatDisplayDate, resolveDate, findDeadlinePhrase, displayDateToISO } from "@/lib/dates";
 import { MAX_LENGTH, PasteSheet } from "./PasteSheet";
 import { BookTransition } from "./BookTransition";
@@ -494,14 +493,8 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                 details={detailsFrom(items)}
                 done={result.done}
                 deadlineInfo={(() => {
-                  const userPicked = items.find((i) => i.byUser === "decision" && i.decision === "Launch date");
-                  const projectDates = userPicked
-                    ? [userPicked]
-                    : items.filter(
-                        (i) => i.category === "date" && (i.status === "confirmed" || i.status === "unclear") && kindOf(i) === "date",
-                      );
-                  const hasConflict = !userPicked && projectDates.length > 1;
-                  const primaryDate = projectDates[0];
+                  const { primary: primaryDate, hasConflict } = projectDeadline(items);
+                  const userPicked = primaryDate?.byUser === "decision" && primaryDate?.decision === "Launch date" ? primaryDate : undefined;
                   const letterIdx = primaryDate?.from ?? 0;
                   const sentOn = result.letterDates?.[letterIdx] ?? localTodayISO();
                   const letterText = result.letters[letterIdx] ?? "";
