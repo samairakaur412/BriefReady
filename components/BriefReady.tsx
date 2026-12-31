@@ -21,16 +21,13 @@ import { localTodayISO, formatDisplayDate, resolveDate } from "@/lib/dates";
 import { MAX_LENGTH, PasteSheet } from "./PasteSheet";
 import { BookTransition } from "./BookTransition";
 import { CrumpledPaper } from "./CrumpledPaper";
-import { GlyphTransition, type GlyphPhase } from "./GlyphTransition";
-import { LightTransition } from "./LightTransition";
-import { RippleTransition } from "./RippleTransition";
 
 import { Questions } from "./Questions";
 import { ReplyForm } from "./ReplyForm";
 import { Summary } from "./Summary";
 import { WordingForm } from "./WordingForm";
 
-const TRANSITION: "book" | "rays" | "glyphs" | "ripple" = "book";
+type TransitionPhase = "hidden" | "in" | "hold" | "out";
 /** Long enough to see one page turn. After that the results show as soon as they are ready. */
 const MIN_TRANSITION_MS = 2200;
 
@@ -72,7 +69,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
   const [replyDraft, setReplyDraft] = useState<ReplyDraft | null>(saved?.replyDraft == null ? null : { ...EMPTY_REPLY, text: saved.replyDraft });
   const [arrived, setArrived] = useState<string[] | null>(null);
   const [stored, setStored] = useState<{ work: SavedWork; ok: boolean } | null>(null);
-  const [glyphPhase, setGlyphPhase] = useState<GlyphPhase>("hidden");
+  const [glyphPhase, setGlyphPhase] = useState<TransitionPhase>("hidden");
   const glyphTimers = useRef<number[]>([]);
 
   const root = useRef<HTMLDivElement>(null);
@@ -197,7 +194,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
     setLoading("yes");
 
     const reducedMotion = prefersCalm();
-    const fadeInMs = TRANSITION === "glyphs" ? 200 : 150;
+    const fadeInMs = 150;
     setGlyphPhase(reducedMotion ? "hold" : "in");
     if (!reducedMotion) {
       glyphTimers.current.push(window.setTimeout(() => setGlyphPhase("hold"), fadeInMs));
@@ -212,9 +209,22 @@ function Desk({ saved }: { saved: SavedWork | null }) {
     const slow = window.setTimeout(() => setLoading("slow"), 6000);
     glyphTimers.current.push(slow);
 
-    const [found] = await Promise.all([analyze(message, current.signal), minWait]);
+    const [firstFound] = await Promise.all([analyze(message, current.signal), minWait]);
+    if (current.signal.aborted) {
+      clearTimeout(slow);
+      return;
+    }
+
+    let found = firstFound;
+    if (found.ok && found.data.rulesOnly) {
+      const retried = await analyze(message, current.signal);
+      if (current.signal.aborted) {
+        clearTimeout(slow);
+        return;
+      }
+      if (retried.ok) found = retried;
+    }
     clearTimeout(slow);
-    if (current.signal.aborted) return;
 
     setLoading("no");
     if (!found.ok) {
@@ -384,7 +394,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
       {result?.rulesOnly && !result.edited && (
         <p className="outcome" role="status">
           The AI is busy, so only our own rules read this message. They found the vague words and gaps, but they can’t confirm requirements.{" "}
-          <button type="button" className="link" onClick={checkAgain}>Check again with AI</button>
+          <button type="button" className="link" onClick={checkAgain}>Retry</button>
         </p>
       )}
       {isSaved && !stored.ok && <p className="outcome" role="alert">Your work isn’t being saved, because this browser is blocking storage or it’s full. Copy anything you need before you leave.</p>}
@@ -534,15 +544,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
         )}
       </main>
       <Pen />
-      {TRANSITION === "book" ? (
-        <BookTransition phase={glyphPhase} slow={loading === "slow"} onStop={stop} />
-      ) : TRANSITION === "ripple" ? (
-        <RippleTransition phase={glyphPhase} slow={loading === "slow"} onStop={stop} />
-      ) : TRANSITION === "rays" ? (
-        <LightTransition phase={glyphPhase} slow={loading === "slow"} onStop={stop} />
-      ) : (
-        <GlyphTransition phase={glyphPhase} slow={loading === "slow"} onStop={stop} />
-      )}
+      <BookTransition phase={glyphPhase} slow={loading === "slow"} onStop={stop} />
     </div>
   );
 }

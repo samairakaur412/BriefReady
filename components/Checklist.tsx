@@ -110,7 +110,7 @@ export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, 
                           }}
                         />
                       </label>
-                      {deadlineInfo.resolvedISO !== null && (
+                      {(deadlineInfo.rulesOnly || deadlineInfo.resolvedISO !== null) && (
                         <label className="note" style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
                           Pick a date
                           <input
