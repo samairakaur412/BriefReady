@@ -78,7 +78,11 @@ export function questionsToShow(items: EditableItem[]): AskedQuestion[] {
       return ask ? { ...question, ...ask, itemId: item.id } : [];
     }
     const general = question.text.startsWith("Please confirm:") || question.text.endsWith("Can you be more specific?");
-    const usual = item.status === "missing" ? MISSING[item.claim] : askAbout(item);
+    const early = items.filter((one) => one.part && one.category === "date" && one.status === "confirmed");
+    const usual: [ask: string, why: string] | undefined =
+      item.status === "missing" && item.claim === "Launch date" && early.length > 0
+        ? [`You need the ${early.map((one) => `${one.part} “${one.quote}”`).join(" and the ")}. When do you need everything else?`, MISSING[item.claim][1]]
+        : item.status === "missing" ? MISSING[item.claim] : askAbout(item);
     const natural = usual && item.ask ? [item.ask, usual[1]] : usual;
     return general && natural ? { ...question, text: natural[0], reason: natural[1], itemId: item.id } : { ...question, itemId: item.id };
   });

@@ -1,6 +1,8 @@
 import { kindOf, settle } from "./conflicts";
 import { findAmounts, isRange } from "./money";
 import type { Candidate, Item } from "./schema";
+import { localTodayISO, resolveDate } from "./dates";
+import { markParts } from "./parts";
 import { hideNames } from "./names";
 import { numbersAndDates, safeQuestion, verifyCandidate } from "./verifier";
 
@@ -20,6 +22,7 @@ const VAGUE: { term: string; category: Item["category"]; ask: string }[] = [
   { term: "professional", category: "style", ask: "Professional is not defined." },
   { term: "nice", category: "style", ask: "Nice is not defined." },
   { term: "attractive", category: "style", ask: "Attractive is not defined." },
+  { term: "premium", category: "style", ask: "Premium can mean many styles." },
   { term: "user-friendly", category: "constraint", ask: "User-friendly is not measurable." },
   { term: "user friendly", category: "constraint", ask: "User-friendly is not measurable." },
   { term: "affordable", category: "budget", ask: "No amount given." },
@@ -158,13 +161,19 @@ export function analyzeGaps(request: string, candidates: Candidate[], names: rea
 
   addSkippedAmounts(request, text, items);
 
+  // "Within 1 week" is a date, whatever the AI called it
+  for (const item of items) {
+    if (item.category === "constraint" && item.quote && /^\W*(?:in|within|by)\b/i.test(item.quote) && resolveDate(item.quote, item.quote, localTodayISO())) item.category = "date";
+  }
+  markParts(request, items, candidates);
+
   // Our own word list runs even if the AI forgot a vague word.
   // Each word is asked about once, however often the client repeats it.
   for (const v of findVagueTerms(text)) {
     const alreadyShown = items.some((i) => {
       if (i.status !== "unclear") return false;
       const terms = new Set(findVagueTerms(text.slice(i.evidenceStart, i.evidenceEnd)).map((t) => t.term));
-      return terms.size === 1 && terms.has(v.term);
+      return terms.has(v.term) && (terms.size === 1 || i.category === v.category);
     });
     if (alreadyShown) continue;
     const quote = request.slice(v.start, v.end);
@@ -183,8 +192,13 @@ export function analyzeGaps(request: string, candidates: Candidate[], names: rea
   // "I can pay 5k" is a budget even without the word budget
   const hasBudget = items.some((i) => i.category === "budget" && i.status !== "blocked");
   // "jaldi" is about the date even though our English list does not know it
-  const hasDate = items.some((i) => i.category === "date" && i.status !== "blocked");
-  for (const missing of findMissing(text)) {
+  const hasDate = items.some((i) => i.category === "date" && i.status !== "blocked" && !i.part);
+  // "A logo within 1 week" says nothing about when the whole job is due
+  let whole = text;
+  for (const { part, evidenceStart = 0, evidenceEnd = 0 } of items) {
+    if (part) whole = whole.slice(0, evidenceStart) + " ".repeat(evidenceEnd - evidenceStart) + whole.slice(evidenceEnd);
+  }
+  for (const missing of findMissing(whole)) {
     if (missing.claim === "Budget" && hasBudget) continue;
     if (missing.claim === "Launch date" && hasDate) continue;
     if (items.some((i) => i.settles === missing.claim && i.status !== "blocked")) continue;

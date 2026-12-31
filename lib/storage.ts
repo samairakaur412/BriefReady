@@ -18,6 +18,7 @@ const item = z.object({
   decision: z.string().optional(),
   from: z.number().optional(),
   settles: DecisionSchema.optional(),
+  part: z.string().optional(),
   ask: z.string().optional(),
   answers: z.string().optional(),
 });

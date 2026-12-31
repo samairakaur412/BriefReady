@@ -43,6 +43,8 @@ export const CandidateSchema = z.object({
   // The AI thinks this could mean different things. It can only make a label more careful.
   vague: z.boolean().optional().catch(undefined),
   settles: DecisionSchema.optional().catch(undefined),
+  // The one thing this date or amount is for, when it is not for the whole job
+  part: z.string().optional().catch(undefined),
   // What to ask the client if this is unclear. It is checked in verifier.ts before anyone sees it.
   question: z.string().optional().catch(undefined),
   // In a reply: the number of the open question this answers
@@ -70,6 +72,7 @@ export type Item = {
   evidenceStart?: number; // position in the ORIGINAL text
   evidenceEnd?: number;
   settles?: z.infer<typeof DecisionSchema>; // the decision this point answers
+  part?: string; // this date is only for one thing, such as "logo"
   ask?: string; // a question written for this message
   answers?: string; // in a reply: the id of the item it answers
 };

@@ -1,3 +1,4 @@
+import { DATE_WORDS } from "./dateWords";
 import { settlesDecision } from "./gapAnalysis";
 import type { Candidate } from "./schema";
 
@@ -8,10 +9,6 @@ import type { Candidate } from "./schema";
 
 type Rule = { category: Candidate["category"]; find: RegExp };
 
-const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*";
-const DAY = "(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?";
-const COUNT = "(?:\\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)";
-const SPAN = `${COUNT}\\s+(?:day|week|month)s?`;
 const CURRENCY = "(?:rs\\.?|inr|usd|[₹$€£])";
 const MONEY = `${CURRENCY}?\\s*\\d+(?:,\\d+)*(?:\\.\\d+)?(?:\\s*(?:k|lakhs?|rs|rupees?|inr|usd|dollars?|euros?|pounds?)\\b)?`;
 // "menu page" names a page. "the page" and "5 page" don't.
@@ -20,13 +17,11 @@ const NOT_A_PAGE_NAME =
 
 /** The first rule to claim some words keeps them, so longer names come first. */
 const RULES: Rule[] = [
-  { category: "budget", find: new RegExp(`\\b(?:(?:my|our|the|total)\\s+)?budget(?:\\s*(?:is|of|=|:|will be))*\\s*${MONEY}(?:\\s*(?:-|to)\\s*${MONEY})?`, "giu") },
+  { category: "budget", find: new RegExp(`\\b(?:(?:my|our|the|total)\\s+)?budget(?:\\s*[=:]|(?:\\s+(?!but\\b|and\\b)[a-z]+){0,4})\\s*${MONEY}(?:\\s*(?:-|to)\\s*${MONEY})?`, "giu") },
   { category: "budget", find: /\btotal\s+(?:is\s+|of\s+|=\s*|:\s*)?(?:(?:rs\.?|[₹$€£])\s*\d+(?:,\d+)*(?:\.\d+)?k?|\d+(?:,\d+)*(?:\.\d+)?\s*(?:k|lakhs?|rs|rupees?|dollars?)\b)/gi },
-  { category: "date", find: new RegExp(`\\b(?:(?:by|before|on|till|until)\\s+)?(?:${DAY},?\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}\\b(?:,?\\s+'?(?:20\\d{2}|\\d{2})\\b)?`, "gi") },
-  { category: "date", find: new RegExp(`\\b(?:(?:by|before|on|till|until)\\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\\s+\\d{1,2}(?:st|nd|rd|th)?\\b(?:,?\\s+20\\d{2}\\b)?`, "gi") },
-  { category: "date", find: new RegExp(`\\b(?:${SPAN}\\s+from\\s+(?:now|today)|(?:in|within|after)\\s+${SPAN}(?!\\s+of\\b)|(?:in|within)\\s+a\\s+fortnight|day after tomorrow|(?:by|on|before|this|next)\\s+(?:next\\s+|this\\s+)?${DAY}\\b|(?:by\\s+)?(?:today|tomorrow|tonight)\\b|by\\s+(?:the\\s+)?end of (?:this\\s+|the\\s+)?month)`, "gi") },
+  { category: "date", find: DATE_WORDS() },
   { category: "constraint", find: /\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten)[\s-]+pages?\b/gi },
-  { category: "deliverable", find: /\b(?:landing page|home ?page|online (?:store|shop)|web ?store|e-?commerce (?:website|site|store)|mobile app|web app|web ?site|visiting cards?|business cards?|menu card|social media posts?|instagram posts?|admin panel|dashboard|logo|poster|banner|flyer|brochure|invitation|reels?|video|presentation|ppt|portfolio site|app|site)\b/gi },
+  { category: "deliverable", find: /\b(?:landing page|home ?page|about(?: us)? page|contact(?: us)? page|(?:product )?catalog(?:ue)?|packaging design|online (?:store|shop)|web ?store|e-?commerce (?:website|site|store)|mobile app|web app|web ?site|visiting cards?|business cards?|menu card|social media posts?|instagram posts?|admin panel|dashboard|logo|poster|banner|flyer|brochure|invitation|reels?|video|presentation|ppt|portfolio site|app|site)\b/gi },
   { category: "deliverable", find: new RegExp(`\\b(?!(?:${NOT_A_PAGE_NAME})\\b)[a-z]+\\s+page\\b`, "gi") },
   {
     category: "feature",

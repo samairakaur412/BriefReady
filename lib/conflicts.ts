@@ -34,7 +34,7 @@ const valueOf = (item: Point) => numbersAndDates(wordsOf(item));
 
 /** Is this the project's own date or budget? "Logo by 5 January" is about the logo, so it is not. */
 export function kindOf(item: Point): Kind | null {
-  if (item.status === "missing" || item.status === "blocked") return null;
+  if (item.status === "missing" || item.status === "blocked" || item.part) return null;
   if (item.decision) return DECISION[item.decision] ?? null;
   // The AI read the whole message, so it can tell "boss said 5k" from "logo for 5k". The amount must be there.
   if (item.settles === "Budget" && valueOf(item).length > 0) return "budget";

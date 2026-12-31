@@ -176,6 +176,22 @@ export function resolveDate(
   return null;
 }
 
+/** "15 January" becomes 2027-01-15: the next one after the message was sent. Null if there is none, or more than one. */
+export function absoluteDate(text: string, sentOn: string): string | null {
+  const month = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*";
+  const lower = text.toLowerCase();
+  const dayFirst = [...lower.matchAll(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${month}\\b\\.?,?(?:\\s+'?(20\\d{2}|\\d{2})\\b)?`, "g"))].map((m) => [m[1], m[2], m[3]]);
+  const monthFirst = [...lower.matchAll(new RegExp(`\\b${month}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*(?:-|to)\\s*\\d)(?:,?\\s+(20\\d{2})\\b)?`, "g"))].map((m) => [m[2], m[1], m[3]]);
+  const found = dayFirst.length > 0 ? dayFirst : monthFirst;
+  if (found.length !== 1 || wrongWeekday(text) || /\d\s*(?:-|to)\s*\d/.test(lower)) return null;
+  const [day, name, year] = found[0];
+  const number = MONTHS.findIndex((one) => one.toLowerCase().startsWith(name)) + 1;
+  const iso = (y: number) => `${y}-${String(number).padStart(2, "0")}-${day.padStart(2, "0")}`;
+  const written = year ? iso(Number(year.length === 2 ? `20${year}` : year)) : iso(Number(sentOn.slice(0, 4)));
+  const date = !year && written < sentOn ? iso(Number(sentOn.slice(0, 4)) + 1) : written;
+  return parseISODate(date) ? date : null;
+}
+
 /** "two weeks from now" becomes "14 January 2027 (two weeks from now)". A real date stays as it is. */
 export function withDate(words: string, today: string = localTodayISO()): string {
   if (/\d\s*(?:st|nd|rd|th)?\s*(?:of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d/i.test(words)) return words;

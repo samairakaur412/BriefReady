@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import sample from "@/fixtures/sample.json";
 import { analyze } from "@/lib/analyzeClient";
-import { add, addKnown, answer, answersToShow, applyReply, askAgain, briefFrom, checklistFrom, checklistText, deadlineFrom, detailsFrom, inGroups, isSettled, relabel, remove, replyText, reword, type EditableItem, type Row } from "@/lib/edits";
+import { add, addKnown, answer, answersToShow, applyReply, askAgain, briefFrom, checklistFrom, checklistText, deadlineFrom, detailsFrom, inGroups, isSettled, relabel, remove, partDeadlines, replyText, reword, withDates, dueText, type EditableItem, type Row } from "@/lib/edits";
 import { choose } from "@/lib/conflicts";
 import { checkSampleReply, SAMPLE_REPLY } from "@/lib/sampleReply";
 import type { AnalyzeResponse, Item } from "@/lib/schema";
@@ -440,6 +440,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                   <BriefCard
                     key={item.id}
                     item={item}
+                    due={dueText(item, result.letters, result.letterDates)}
                     selected={selected === item.id}
                     onPick={() => pick(item.id)}
                     onShow={() => void motion.current?.pointTo(item.id, true)}
@@ -457,7 +458,7 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                 <button type="button" ref={addButton} className="link add" onClick={() => { setAdding(true); setSelected(null); }}>Add an item</button>
               )}
               <div className="copy-row">
-                <CopyButton text={() => briefFrom(items)} onBlocked={(copy) => setBlockedText({ from: "brief", text: copy })}>Copy brief</CopyButton>
+                <CopyButton text={() => briefFrom(withDates(items, result.letters, result.letterDates))} onBlocked={(copy) => setBlockedText({ from: "brief", text: copy })}>Copy brief</CopyButton>
               </div>
               {blockedFrom("brief")}
               <BlockedGuesses items={result.blocked} />
@@ -500,12 +501,14 @@ function Desk({ saved }: { saved: SavedWork | null }) {
                 key={run}
                 rows={rows}
                 details={detailsFrom(items)}
+                parts={partDeadlines(items, result.letters, result.letterDates)}
                 done={result.done}
                 deadlineInfo={(() => {
                   const { sentOn, resolvedISO, quote, item: primaryDate, letter: letterIdx, hasConflict } = deadline ?? deadlineFrom(items, result.letters, result.letterDates);
                   return {
                     sentOn,
                     resolvedISO,
+                    due: primaryDate ? dueText(primaryDate, result.letters, result.letterDates) : null,
                     workedFrom: quote || null,
                     rulesOnly: Boolean(result.rulesOnly),
                     isUserPicked: Boolean(primaryDate?.byUser),
@@ -543,11 +546,11 @@ function Desk({ saved }: { saved: SavedWork | null }) {
               >
                 {undo?.action === "Undo date" && <UndoNote {...undo} className="note" onDone={() => setUndo(null)} />}
                 <div className="copy-row">
-                  <CopyButton text={() => checklistText(items, result.hidden, result.done, deadline ?? undefined)} onBlocked={(copy) => setBlockedText({ from: "checklist", text: copy })}>Copy checklist</CopyButton>
+                  <CopyButton text={() => checklistText(items, result.hidden, result.done, deadline ?? undefined, partDeadlines(items, result.letters, result.letterDates))} onBlocked={(copy) => setBlockedText({ from: "checklist", text: copy })}>Copy checklist</CopyButton>
                 </div>
                 {blockedFrom("checklist")}
               </Checklist>
-              <Summary items={items} />
+              <Summary items={withDates(items, result.letters, result.letterDates)} />
             </div>
           </div>
         )}

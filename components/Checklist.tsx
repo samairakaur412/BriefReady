@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import type { Detail, Row } from "@/lib/edits";
 import { formatDisplayDate } from "@/lib/dates";
 import { WordingForm } from "./WordingForm";
@@ -8,6 +8,8 @@ import { WordingForm } from "./WordingForm";
 export type DeadlineInfo = {
   sentOn: string;
   resolvedISO: string | null;
+  /** Such as "By 7 January 2027". */
+  due: string | null;
   workedFrom: string | null;
   rulesOnly: boolean;
   isUserPicked: boolean;
@@ -19,6 +21,8 @@ export type DeadlineInfo = {
 type Props = {
   rows: Row[];
   details: Detail[];
+  /** Things with a date of their own, such as a logo that is needed first. */
+  parts: Detail[];
   done: readonly string[];
   deadlineInfo?: DeadlineInfo;
   onToggle: (id: string) => void;
@@ -32,7 +36,7 @@ type Props = {
 
 const ADDING = "new";
 
-export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, onRename, onDelete, children }: Props) {
+export function Checklist({ rows, details, parts, done, deadlineInfo, onToggle, onAdd, onRename, onDelete, children }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [removed, setRemoved] = useState<{ text: string; undo: () => void } | null>(null);
   const [pickDraft, setPickDraft] = useState<string | null>(null);
@@ -43,6 +47,17 @@ export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, 
     setOpen(null);
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-edit="${CSS.escape(id)}"]`)?.focus());
   }
+
+  // Things with their own date go right under the deadline of the whole project
+  const partRows = parts.map(({ title, value, from }) => (
+    <div key={title} className="details__deadline">
+      <dt>{title}</dt>
+      <dd>
+        <span className={value === null ? "tbc" : "details__date"}>{value ?? "TBC"}</span>
+        {value !== null && from && <p className="note details__note">The client wrote &ldquo;{from}&rdquo;</p>}
+      </dd>
+    </div>
+  ));
 
   return (
     <section className="list" aria-labelledby="checklist-title">
@@ -88,8 +103,8 @@ export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, 
           if (title === "Deadline" && deadlineInfo) {
             const displayValue =
               !deadlineInfo.hasConflict && deadlineInfo.resolvedISO
-                ? formatDisplayDate(deadlineInfo.resolvedISO)
-                : value;
+                ? `By ${formatDisplayDate(deadlineInfo.resolvedISO)}`
+                : value && ((!deadlineInfo.hasConflict && deadlineInfo.due) || value);
             const showSentOn =
               !deadlineInfo.hasConflict &&
               (deadlineInfo.rulesOnly
@@ -99,7 +114,8 @@ export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, 
             const pickValue = pickDraft ?? (deadlineInfo.resolvedISO ?? "");
 
             return (
-              <div key={title} className="details__deadline">
+              <Fragment key={title}>
+              <div className="details__deadline">
                 <dt>{title}</dt>
                 <dd>
                   <span className={displayValue === null ? "tbc" : "details__date"}>
@@ -164,6 +180,8 @@ export function Checklist({ rows, details, done, deadlineInfo, onToggle, onAdd, 
                   )}
                 </dd>
               </div>
+              {partRows}
+              </Fragment>
             );
           }
           return (

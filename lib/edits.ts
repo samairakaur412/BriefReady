@@ -4,7 +4,7 @@ import { choose, isConflict, kindOf, settle } from "./conflicts";
 import { analyzeGaps } from "./gapAnalysis";
 import { buildQuestions } from "./questionnaire";
 import type { AnalyzeResponse, Item, Status } from "./schema";
-import { formatDisplayDate, localTodayISO, resolveDate, withDate } from "./dates";
+import { absoluteDate, formatDisplayDate, localTodayISO, resolveDate, withDate } from "./dates";
 import { findAmounts } from "./money";
 
 /**
@@ -104,8 +104,11 @@ function settles(decision: string, words: string): boolean {
 
 /** Does this point settle the decision? The quote may be only "5k", so the category counts too. */
 function covers(decision: string, item: EditableItem): boolean {
+  if (item.part && decision === "Launch date") return false;
   if (item.settles === decision) return true;
   if (decision === "Launch date" && item.category === "date") return kindOf(item) === "date" || isYours(item);
+  // A date inside "a logo within 1 week" is not the deadline of the project
+  if (decision === "Launch date" && (item.category === "deliverable" || item.category === "feature")) return false;
   return settles(decision, item.quote ?? "") || (decision === "Budget" && item.category === "budget");
 }
 
@@ -213,7 +216,7 @@ const DETAILS = [
 ] as const;
 
 /** The decisions every job needs. A null value means nobody has settled it yet. */
-export type Detail = { title: string; value: string | null };
+export type Detail = { title: string; value: string | null; from?: string };
 
 export function detailsFrom(items: EditableItem[]): Detail[] {
   return DETAILS.flatMap(([title, decision]): Detail[] => {
@@ -235,19 +238,54 @@ export function detailsFrom(items: EditableItem[]): Detail[] {
 export type Deadline = { sentOn: string; resolvedISO: string | null; quote: string; item?: EditableItem; letter: number; hasConflict: boolean };
 
 export function deadlineFrom(items: EditableItem[], letters: readonly string[], letterDates?: readonly string[]): Deadline {
-  const dates = items.filter((item) => item.category === "date" && (item.status === "confirmed" || item.status === "unclear"));
-  const [item] = dates;
+  const dates = items.filter((item) => kindOf(item) === "date");
+  const item = dates[0] ?? items.find((one) => one.status === "confirmed" && covers("Launch date", one));
   const letter = item?.from ?? 0;
   const sentOn = letterDates?.[letter] ?? localTodayISO();
-  const message = letters[letter] ?? "";
   const quote = item?.quote ?? "";
-  const sentence = item?.evidenceStart === undefined ? quote : message.slice(Math.max(0, item.evidenceStart - 80), (item.evidenceEnd ?? item.evidenceStart) + 80);
-  const resolvedISO = quote && !item?.byUser ? resolveDate(quote, sentence, sentOn) : null;
-  return { sentOn, resolvedISO, quote, item, letter, hasConflict: dates.length > 1 };
+  const resolvedISO = item && !item.byUser ? countedDate(item, letters, sentOn) : null;
+  return { sentOn, resolvedISO, quote, item, letter, hasConflict: dates.some(isConflict) };
 }
 
-export function checklistText(items: EditableItem[], hidden: readonly string[], done: readonly string[], deadline?: Deadline): string {
-  const date = deadline && !deadline.hasConflict && deadline.resolvedISO ? `${formatDisplayDate(deadline.resolvedISO)} (${deadline.quote})` : null;
+/** "Within 1 week" as a date. Null when the words can't be counted. */
+function countedDate({ quote = "", evidenceStart, evidenceEnd, from = 0 }: EditableItem, letters: readonly string[], sentOn: string): string | null {
+  if (!quote) return null;
+  // Only the same sentence: "about" or "after" somewhere else says nothing about this date
+  const message = letters[from] ?? "";
+  const before = message.slice(0, evidenceStart ?? 0).split(/[.!?;\n]/).at(-1) ?? "";
+  const after = message.slice(evidenceEnd ?? 0).split(/[.!?;,\n]|\sso\s|\sand\s|\sbecause\s/)[0] ?? "";
+  const words = evidenceStart === undefined ? quote : before.split(/,|\sand\s|\sbut\s/).at(-1) + quote + after;
+  return resolveDate(quote, words, sentOn);
+}
+
+/** The real date of any point, such as "By 7 January 2027". Null when nobody can know it. */
+export function dueText(item: EditableItem, letters: readonly string[], letterDates?: readonly string[]): string | null {
+  if (item.category !== "date" && item.decision !== "Launch date") return null;
+  if (item.status !== "confirmed") return null;
+  const sentOn = letterDates?.[item.from ?? 0] ?? localTodayISO();
+  const words = item.byUser ? item.claim : (item.quote ?? "");
+  const iso = (item.byUser ? null : countedDate(item, letters, sentOn)) ?? absoluteDate(words, sentOn);
+  if (!iso) return null;
+  return `${/\bon\s+(?:\w+\s+)?\d/i.test(words) ? "On" : "By"} ${formatDisplayDate(iso)}`;
+}
+
+/** The same items with the real date written next to the client's words, for everything that is copied. */
+export const withDates = (items: EditableItem[], letters: readonly string[], letterDates?: readonly string[]): EditableItem[] =>
+  items.map((item) => {
+    const due = dueText(item, letters, letterDates);
+    return due && !item.claim.includes(due.slice(3)) ? { ...item, claim: `${item.claim} (${due[0].toLowerCase()}${due.slice(1)})` } : item;
+  });
+
+/** One line for each thing with its own date, such as "Logo deadline: By 7 January 2027". */
+export const partDeadlines = (items: EditableItem[], letters: readonly string[], letterDates?: readonly string[]): Detail[] =>
+  items.flatMap((item) => {
+    if (!item.part || item.category !== "date" || (item.status !== "confirmed" && item.status !== "unclear")) return [];
+    const title = `${item.part[0].toUpperCase()}${item.part.slice(1)} deadline`;
+    return [{ title, value: item.status === "confirmed" ? (dueText(item, letters, letterDates) ?? item.claim) : null, from: item.quote }];
+  });
+
+export function checklistText(items: EditableItem[], hidden: readonly string[], done: readonly string[], deadline?: Deadline, parts: readonly Detail[] = []): string {
+  const date = deadline && !deadline.hasConflict && deadline.resolvedISO ? `By ${formatDisplayDate(deadline.resolvedISO)} (${deadline.quote})` : null;
   const rows = checklistFrom(items, hidden);
   return [
     "DELIVERABLES",
@@ -255,5 +293,6 @@ export function checklistText(items: EditableItem[], hidden: readonly string[], 
     ...(rows.length ? rows.map(({ id, text, yours }) => `[${done.includes(id) ? "x" : " "}] ${text}${yours ? " (added by me)" : ""}`) : ["Nothing confirmed yet"]),
     "",
     ...detailsFrom(items).map(({ title, value }) => `${title}: ${(title === "Deadline" ? date : null) ?? value ?? "TBC"}`),
+    ...parts.map(({ title, value, from }) => `${title}: ${value ?? "TBC"}${from ? ` (${from})` : ""}`),
   ].join("\n");
 }

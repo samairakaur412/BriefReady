@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { withDate, resolveDate } from "./dates";
-import { addKnown, answer, checklistFrom, checklistText, deadlineFrom, detailsFrom, inGroups, type EditableItem } from "./edits";
+import { absoluteDate, withDate, resolveDate } from "./dates";
+import { addKnown, answer, briefFrom, checklistFrom, checklistText, deadlineFrom, detailsFrom, dueText, inGroups, partDeadlines, withDates, type EditableItem } from "./edits";
 import { analyzeGaps } from "./gapAnalysis";
 import { readByRules } from "./ruleReader";
 import { itemsInOrder, questionsToShow } from "./screen";
@@ -59,7 +59,7 @@ describe("dates are worked out", () => {
   test("the copied checklist has the date", () => {
     const message = "website within 2 weeks";
     const list = read(message);
-    expect(checklistText(list, [], [], deadlineFrom(list, [message], [today]))).toContain("Deadline: 14 January 2027 (within 2 weeks)");
+    expect(checklistText(list, [], [], deadlineFrom(list, [message], [today]))).toContain("Deadline: By 14 January 2027 (within 2 weeks)");
   });
 });
 
@@ -70,4 +70,49 @@ test("confirmed comes first, then unclear, then missing", () => {
   expect(order[0]).toBe("confirmed");
   expect(checklistFrom(list).map((r) => r.text)).toEqual(["website"]);
   expect(questionsToShow(list).length).toBeGreaterThan(0);
+});
+
+describe("a date for one part is not the deadline of the project", () => {
+  const today = "2026-12-31";
+  const MESSAGE = "Hi, I need a website for my clothing brand with a product catalogue, an About Us page, and a contact form. I also need a logo within 1 week so I can start printing the packaging. My budget for everything is ₹20,000, and I want a clean, premium look.";
+  const ai = (message: string, rows: [string, string, string][]) =>
+    itemsInOrder(analyzeGaps(message, rows.map(([claim, category, quote]) => ({ claim, category, quote })) as never) as never) as EditableItem[];
+  const base: [string, string, string][] = [["website", "deliverable", "website"], ["product catalogue", "feature", "product catalogue"], ["₹20,000", "budget", "My budget for everything is ₹20,000"], ["clean, premium look", "style", "clean, premium look"]];
+  const readings: [string, EditableItem[]][] = [
+    ["rules only", read(MESSAGE)],
+    ["AI, bare date", ai(MESSAGE, [...base, ["a logo", "deliverable", "a logo"], ["within 1 week", "date", "within 1 week"]])],
+    ["AI, date with its thing", ai(MESSAGE, [...base, ["a logo", "deliverable", "a logo"], ["logo within 1 week", "date", "logo within 1 week"]])],
+    ["AI, called a limit", ai(MESSAGE, [...base, ["a logo", "deliverable", "a logo"], ["within 1 week", "constraint", "within 1 week"]])],
+    ["AI, one quote", ai(MESSAGE, [...base, ["a logo within 1 week", "deliverable", "a logo within 1 week"]])],
+  ];
+  test.each(readings)("%s", (_, list) => {
+    expect(detail(list, "Deadline")).toBeNull();
+    expect(partDeadlines(list, [MESSAGE], [today])).toMatchObject([{ title: "Logo deadline", value: "By 7 January 2027" }]);
+    expect(list.some((i) => i.status === "missing" && i.claim === "Launch date")).toBe(true);
+    expect(questionsToShow(list).map((q) => q.text)).toContainEqual(expect.stringMatching(/^You need the logo “.*within 1 week”\. When do you need everything else\?$/));
+    expect(detail(list, "Budget")).toMatch(/20,000/);
+    const copied = checklistText(list, [], [], deadlineFrom(list, [MESSAGE], [today]), partDeadlines(list, [MESSAGE], [today]));
+    expect(copied).toContain("Deadline: TBC");
+    expect(copied).toContain("Logo deadline: By 7 January 2027");
+    expect(briefFrom(withDates(list, [MESSAGE], [today]))).toContain("by 7 January 2027");
+  });
+  test.each([
+    ["I need a website and a logo within 1 week", "By 7 January 2027", []],
+    ["Need a website by 9 March. Logo within 1 week.", "By 9 March 2027", ["Logo deadline"]],
+    ["I need a website by 9 march and a logo within 1 week", "By 9 March 2027", ["Logo deadline"]],
+    ["Need a poster within 1 week", "By 7 January 2027", []],
+    ["Need a logo. Also a website. Finish everything within 1 week.", "By 7 January 2027", []],
+    ["I need a website and a logo. The logo within 1 week please.", null, ["Logo deadline"]],
+  ])("%s", (message, whole, parts) => {
+    const list = read(message);
+    const { item } = deadlineFrom(list, [message], [today]);
+    expect(item ? dueText(item, [message], [today]) : null).toBe(whole);
+    expect(partDeadlines(list, [message], [today]).map((p) => p.title)).toEqual(parts);
+  });
+  test("a date without a year is the next one", () => {
+    expect(absoluteDate("by 15 January", today)).toBe("2027-01-15");
+    expect(absoluteDate("sat 3rd jan 27", today)).toBeNull();
+    expect(absoluteDate("5 to 9 march", today)).toBeNull();
+    expect(absoluteDate("march 5", today)).toBe("2027-03-05");
+  });
 });

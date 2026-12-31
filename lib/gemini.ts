@@ -20,6 +20,7 @@ Return candidates and names. Each candidate has:
 - claim: a short label of at most 8 words that means the same as the quote. Use the client's own words. Name the thing itself, so "Logo", not "I need a logo". Call the writer "Client" when they say they will do something, for example "Client will give the pics".
 - category: "deliverable" (something to be made, such as a website or a page), "feature" (something it must do), "constraint" (a limit, a tool that must be used, or something ruled out), "date" (any timing), "budget" (money for this job), "responsibility" (who provides, writes or approves something) or "style" (how it should look or feel, such as a colour).
 - vague: true if the freelancer could not start or price this without asking, such as "classy", "like Apple", "jaldi", "a good price", or a feature that could be built in very different ways. Otherwise false. Plain things such as "contact form", "login" or "5 pages" are false. When in doubt, choose false, so a client is not asked needless questions.
+- part: only for a date or an amount that is for one thing and not for the whole job, the name of that thing as in its own candidate, such as "logo". Otherwise an empty string.
 - question: if vague is true, the one question the freelancer should ask about it. Otherwise an empty string.
 - settles: which decision this point settles for the whole job: "Launch date", "Budget", "Who supplies the content", "Full list of pages" or "Who approves the finished work". Otherwise "none".
 
@@ -29,6 +30,12 @@ Understanding numbers:
 - A number means nothing alone. Decide from the words around it whether it is money, a count, a date, a size or part of a name. "10k followers" is not a budget. "sat 3rd jan 27" is a date in 2027.
 - If the client names more than one amount for the job, list every amount as its own "budget" candidate that settles "Budget", with vague true, and give all of them the same question asking for the real total. Never pick the first amount and drop the others. Never add them up in a claim.
 - An amount for one part only, such as "logo 2k", names that part in the claim, and settles "none".
+
+Understanding dates:
+- Decide what each date is for from its own sentence. "I need a website. I also need a logo within 1 week" means only the logo is due in 1 week: part is "logo", settles is "none", and the website has no date yet.
+- A date settles "Launch date" only when it is for the main thing or for everything: "website by 9 march", "finish everything in 2 weeks", "need it all by friday".
+- If two things have two dates, list both, each with its own part. The date of the website, app or store is the date of the whole job.
+- A date that only tells a story, such as "we opened on 5 May" or "our fest is on 12 February", is not a deadline unless the work must be ready for it.
 
 Writing questions:
 - Ask about this project, in plain, friendly words the client can answer in one line. One question only, at most 30 words, ending with a question mark.
@@ -83,11 +90,12 @@ const RESPONSE_SCHEMA = {
           claim: { type: "string" },
           category: { type: "string", enum: CategorySchema.options },
           vague: { type: "boolean" },
+          part: { type: "string" },
           question: { type: "string" },
           settles: { type: "string", enum: [...DecisionSchema.options, "none"] },
           answers: { type: "integer" },
         },
-        required: ["quote", "claim", "category", "vague", "question", "settles"],
+        required: ["quote", "claim", "category", "vague", "part", "question", "settles"],
       },
     },
     names: { type: "array", items: { type: "string" } },
